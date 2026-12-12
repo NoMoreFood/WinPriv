@@ -124,6 +124,9 @@ int LaunchNewLogon(const int iArgc, wchar_t* aArgv[])
 		return __LINE__;
 	}
 
+	// Erase the packed credentials as soon as the password has been unpacked.
+	oOutInformation.Cleanup();
+
 	// Verify the prompted credentials belong to the current process token's user.
 	alignas(TOKEN_USER) TokenUserBuffer aCurrentUserBuffer{};
 	const PSID pCurrentSid = GetTokenUserSid(nullptr, aCurrentUserBuffer);
