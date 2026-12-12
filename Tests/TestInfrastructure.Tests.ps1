@@ -385,7 +385,7 @@ Describe 'WinPriv long-path probe output (<Architecture>)' -Tag 'Safe' -ForEach 
     }
 }
 
-Describe 'WinPriv local-principal journal reconciliation' -Tag 'Safe', 'Admin' {
+Describe 'WinPriv cleanup journal reconciliation' -Tag 'Safe', 'Admin' {
     BeforeEach {
         $script:savedCleanupEventsPath = $env:WINPRIV_TEST_CLEANUP_EVENTS_PATH
         $env:WINPRIV_TEST_CLEANUP_EVENTS_PATH = $null
@@ -435,7 +435,7 @@ Describe 'WinPriv local-principal journal reconciliation' -Tag 'Safe', 'Admin' {
         @($repair.Errors) | Should -HaveCount 0
     }
 
-    It 'rejects a creation intent that omits explicit absent-before evidence' {
+    It 'refuses cleanup without explicit evidence that fixtures were absent before the test' {
         $name = 'WPTG' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
         $root = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $root | Out-Null
@@ -450,8 +450,12 @@ Describe 'WinPriv local-principal journal reconciliation' -Tag 'Safe', 'Admin' {
                 Description = "WinPriv test fixture $name"
             } | Out-Null
 
+        $key = "Registry::HKEY_CURRENT_USER\Software\WinPrivTests\Case$([Guid]::NewGuid().ToString('N'))"
+        Add-WinPrivCleanupJournalEntry -Sandbox $sandbox -Kind Registry -Identifier $key -OriginalState @{} | Out-Null
+
         $repair = Repair-WinPrivSandboxJournal -Sandbox $sandbox -NoThrow
         $repair.Status | Should -Be 'RepairFailed'
         @($repair.Errors | Where-Object Kind -eq 'LocalPrincipalIntent') | Should -HaveCount 1
+        @($repair.Errors | Where-Object Kind -eq 'Registry') | Should -HaveCount 1
     }
 }

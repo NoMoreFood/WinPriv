@@ -642,10 +642,10 @@ function Repair-WinPrivSandboxJournal {
 
     foreach ($entry in @($entries | Where-Object Kind -eq 'Registry')) {
         $path = [string]$entry.Identifier
-        $originalExisted = [bool](Get-WinPrivObjectValue $entry.OriginalState 'Existed')
+        $originalExisted = Get-WinPrivObjectValue $entry.OriginalState 'Existed'
         $allowed = $path -match '^Registry::HKEY_CURRENT_USER\\Software\\WinPrivTests\\Case[0-9A-Fa-f]{32}(Sibling)?$' -or
             $path -match '^Registry::HKEY_CURRENT_USER\\Software\\Policies\\WinPrivTests\\[0-9A-Fa-f]{32}$'
-        if ($originalExisted -or -not $allowed) {
+        if ($originalExisted -isnot [bool] -or $originalExisted -or -not $allowed) {
             [void]$errors.Add([pscustomobject]@{ Kind = 'Registry'; Identifier = $path; Reason = 'Only absent-before-test GUID HKCU fixture keys can be reconciled automatically.' })
             continue
         }
