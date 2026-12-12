@@ -1211,6 +1211,10 @@ function Complete-WinPrivCapabilityReport {
         })
     }
 
+    if ($capabilities.Count -eq 0) {
+        throw "No capabilities for the $Profile profile were found in '$ManifestPath'."
+    }
+
     $rawResults = if (-not [string]::IsNullOrWhiteSpace($env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH) -and
         (Test-Path -LiteralPath $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH -PathType Leaf)) {
         @(Read-WinPrivJsonLines -Path $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH)
@@ -1253,7 +1257,7 @@ function Complete-WinPrivCapabilityReport {
     }
 
     $manifestIds = @($capabilities | ForEach-Object { [string](Get-WinPrivObjectValue $_ 'Id') } | Select-Object -Unique)
-    $unmanifested = @(if ($manifestIds.Count -gt 0) { $results | Where-Object { $_.Id -notin $manifestIds } })
+    $unmanifested = @($results | Where-Object { $_.Id -notin $manifestIds })
     $requiredMissing = @($missing | Where-Object Required)
     $report = [ordered]@{
         SchemaVersion = 1; GeneratedUtc = [DateTime]::UtcNow.ToString('o'); ManifestPath = $ManifestPath; Profile = $Profile

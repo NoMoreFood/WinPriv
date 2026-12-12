@@ -102,7 +102,7 @@ private static int LsaEnumerateAccountsWithUserRight(IntPtr policyHandle,
 }
 
 Describe 'WinPriv release test tooling' -Tag 'Safe' {
-    It 'accepts complete coverage and rejects unmanifested evidence' {
+    It 'accepts complete coverage and rejects unmanifested evidence or an empty manifest' {
         $manifest = Join-Path $TestDrive 'capabilities.json'
         $events = Join-Path $TestDrive 'capability-results.jsonl'
         $reportPath = Join-Path $TestDrive 'coverage.json'
@@ -126,6 +126,12 @@ Describe 'WinPriv release test tooling' -Tag 'Safe' {
                 -Architecture x64 -Profile Safe
             $report.HasFailures | Should -BeTrue
             @($report.UnmanifestedResults) | Should -HaveCount 1
+
+            [IO.File]::WriteAllText($manifest, '{"Capabilities":[]}')
+            {
+                Complete-WinPrivCapabilityReport -ManifestPath $manifest -OutputPath $reportPath `
+                    -Architecture x64 -Profile Safe
+            } | Should -Throw '*No capabilities*'
         }
         finally {
             [Environment]::SetEnvironmentVariable('WINPRIV_TEST_CAPABILITY_RESULTS_PATH', $previous, 'Process')
