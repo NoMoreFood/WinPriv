@@ -86,8 +86,7 @@ int LaunchElevated(const int iArgc, wchar_t* aArgv[])
 	// wait for completion and return process exit code
 	SmartPointer<HANDLE> hProcess(CloseHandle, tShellExecInfo.hProcess);
 	DWORD iExitCode = 0;
-	WaitForProcessExitCode(hProcess, iExitCode);
-	return iExitCode;
+	return WaitForProcessExitCode(hProcess, iExitCode) ? static_cast<int>(iExitCode) : __LINE__;
 }
 
 int LaunchNewLogon(const int iArgc, wchar_t* aArgv[])
@@ -189,8 +188,7 @@ int LaunchNewLogon(const int iArgc, wchar_t* aArgv[])
 	SmartPointer<HANDLE> hProcess(CloseHandle, o_ProcessInfo.hProcess);
 	SmartPointer<HANDLE> hThread(CloseHandle, o_ProcessInfo.hThread);
 	DWORD iExitCode = 0;
-	WaitForProcessExitCode(hProcess, iExitCode);
-	return iExitCode;
+	return WaitForProcessExitCode(hProcess, iExitCode) ? static_cast<int>(iExitCode) : __LINE__;
 }
 
 static DWORD FindTargetSession(const std::wstring& username)
