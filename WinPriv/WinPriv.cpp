@@ -462,7 +462,7 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 			// Verify that the replacement resolves without pinning its addresses in child processes.
 			WSADATA tWSAData;
 			int iResolveError = WSAStartup(MAKEWORD(2, 2), &tWSAData);
-			ScopeExit oWinsockCleanup([&] { if (iResolveError == 0) WSACleanup(); });
+			ScopeExit oWinsockCleanup([iResolveError] { if (iResolveError == 0) WSACleanup(); });
 			PADDRINFOW tResult = nullptr;
 			if (iResolveError == 0) iResolveError = GetAddrInfoW(sReplacementHost.c_str(), nullptr, nullptr, &tResult);
 			SmartPointer<PADDRINFOW> oAddressCleanup(FreeAddrInfoW, tResult);
