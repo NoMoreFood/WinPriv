@@ -288,21 +288,19 @@ int LaunchAsUser(const std::wstring& commandLine, const std::wstring& username, 
 	STARTUPINFOW si{ .cb = sizeof(si), .lpDesktop = const_cast<LPWSTR>(L"winsta0\\default"),
 		.dwFlags = STARTF_USESHOWWINDOW, .wShowWindow = SW_SHOW };
 
-	// Launch process as the target user
-	PROCESS_INFORMATION pi{};
+	// Validate and quote batch commands before terminating any processes.
 	std::wstring cmdLineCopy = commandLine;
-	int iCommandArgc = 0;
-	LPWSTR* pParsedCommand = CommandLineToArgvW(commandLine.c_str(), &iCommandArgc);
-	SmartPointer<LPWSTR*> pCommandArgv(LocalFree, pParsedCommand);
-	if (pParsedCommand != nullptr && iCommandArgc > 0)
 	{
-		const std::wstring sExtension = std::filesystem::path(pParsedCommand[0]).extension().wstring();
+		int iCommandArgc = 0;
+		SmartPointer<LPWSTR*> pCommandArgv(LocalFree, CommandLineToArgvW(commandLine.c_str(), &iCommandArgc));
+		if (!pCommandArgv || iCommandArgc == 0) return ERROR_INVALID_PARAMETER;
+		const std::wstring sExtension = std::filesystem::path(pCommandArgv[0]).extension().wstring();
 		if (_wcsicmp(sExtension.c_str(), L".cmd") == 0 || _wcsicmp(sExtension.c_str(), L".bat") == 0)
 		{
 			std::wstring sBatchCommand;
 			for (int i = 0; i < iCommandArgc; i++)
 			{
-				const std::wstring sArgument(pParsedCommand[i]);
+				const std::wstring sArgument(pCommandArgv[i]);
 				if (sArgument.find_first_of(L"\"%\r\n") != std::wstring::npos)
 				{
 					PrintMessage(L"ERROR: Batch commands cannot contain quotes, percent signs, or newlines.\n");
@@ -316,12 +314,15 @@ int LaunchAsUser(const std::wstring& commandLine, const std::wstring& username, 
 			if (length == 0 || length >= ARRAYSIZE(systemDirectory)) return __LINE__;
 			cmdLineCopy = L"\"" + std::wstring(systemDirectory) + L"\\cmd.exe\" /d /v:off /s /c \"" +
 				sBatchCommand + L"\"";
+			if (cmdLineCopy.size() >= UNICODE_STRING_MAX_CHARS) return ERROR_INVALID_PARAMETER;
 		}
 	}
 
 	// Terminate requested processes only after validating the token and command.
 	KillProcesses(vProcessesToKill, targetSessionId);
 
+	// Launch process as the target user
+	PROCESS_INFORMATION pi{};
 	if (!CreateProcessAsUserW(hPrimaryToken, nullptr, cmdLineCopy.data(), nullptr, nullptr, FALSE,
 		CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_CONSOLE, pEnvironment, nullptr, &si, &pi))
 	{

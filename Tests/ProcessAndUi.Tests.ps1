@@ -58,12 +58,24 @@ Describe 'WinPriv process control (<Architecture>)' -Tag 'Safe' -ForEach $archit
                 Start-Sleep -Milliseconds 300
                 @($owned | Where-Object HasExited) | Should -HaveCount 0
 
-                $invalidRunAs = Invoke-WinPriv -Architecture $Architecture -Sandbox $sandbox -TimeoutSeconds 10 `
-                    -Arguments @('/KillProcess', $killName, '/RunAsUser',
-                        [Security.Principal.WindowsIdentity]::GetCurrent().Name)
-                Assert-WinPrivInvocationFailedCleanly $invalidRunAs
-                foreach ($process in $owned) { $process.Refresh() }
-                @($owned | Where-Object HasExited) | Should -HaveCount 0
+                $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+                $config = Join-Path $sandbox.Root 'long-command.cfg'
+                [IO.File]::WriteAllText($config, 'cmd.exe /d /c exit 0 ' + ('x' * 32768))
+                foreach ($case in @(
+                    @{ Arguments = @('/RunAsUser', $account) },
+                    @{ Arguments = @('/RunAsUserNoWait', $account, '') },
+                    @{ Arguments = @('/RunAsConsoleUser', '   ') },
+                    @{ Arguments = @('/UseShellExecute', '') },
+                    @{ Arguments = @('', 'ignored') },
+                    @{ Arguments = @('/LoadCommands', $config) }
+                )) {
+                    $invalid = Invoke-WinPriv -Architecture $Architecture -Sandbox $sandbox -TimeoutSeconds 10 `
+                        -Arguments (@('/KillProcess', $killName) + $case.Arguments)
+                    Assert-WinPrivInvocationFailedCleanly $invalid
+                    $invalid.StdOut | Should -Match 'Not enough parameters|target command'
+                    foreach ($process in $owned) { $process.Refresh() }
+                    @($owned | Where-Object HasExited) | Should -HaveCount 0
+                }
 
                 $result = Invoke-WinPrivProbe -Architecture $Architecture `
                     -WinPrivArguments @('/KillProcess', $killName) -Operation marker `

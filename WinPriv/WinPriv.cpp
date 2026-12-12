@@ -195,11 +195,28 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 			return false;
 		};
 
+		// Validate the target before quoting can turn an empty argument into a nonempty command line.
+		const auto ReadTarget = [&](int iFirst, bool bShell)
+		{
+			if (std::wstring_view(aArgv[iFirst]).find_first_not_of(L" \t\r\n") == std::wstring_view::npos)
+			{
+				PrintMessage(L"ERROR: A target command is required.\n");
+				return false;
+			}
+			if (bShell) sProcess = aArgv[iFirst++];
+			sProcessParams = JoinArgs(iFirst, iArgc - 1);
+			if (!bShell && sProcessParams.size() >= UNICODE_STRING_MAX_CHARS)
+			{
+				PrintMessage(L"ERROR: The target command line is too long.\n");
+				return false;
+			}
+			return true;
+		};
+
 		// the first argument without a leading slash begins the target command
 		if (!sArg.starts_with(L'/'))
 		{
-			if (bUseShellExecute) sProcess = aArgv[iArg++];
-			sProcessParams = JoinArgs(iArg, iArgc - 1);
+			if (!ReadTarget(iArg, bUseShellExecute)) return ERROR_INVALID_PARAMETER;
 			break;
 		}
 
@@ -237,7 +254,7 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 				PrintMessage(L"ERROR: A user name is required for: %s\n", sArg.c_str());
 				return ERROR_INVALID_PARAMETER;
 			}
-			sProcessParams = JoinArgs(iArg + 1, iArgc - 1);
+			if (!ReadTarget(iArg + 1, false)) return ERROR_INVALID_PARAMETER;
 			if (bNamedUser) wprintf(L"INFO: Launching process as user %s: %s\n", sUser.c_str(), sProcessParams.c_str());
 			return LaunchAsUser(sProcessParams, sUser, bWait, vProcessesToKill);
 		}
