@@ -152,6 +152,7 @@ Describe 'WinPriv command-line contract (<Architecture>)' -Tag 'Safe' -ForEach $
                 @{ Arguments = [string[]]@('/LoadCommands') },
                 @{ Arguments = [string[]]@('/LoadCommands', $configDirectory) },
                 @{ Arguments = [string[]]@('/WithPrivs') },
+                @{ Arguments = [string[]]@('/WithPrivs', '', '/Help') },
                 @{ Arguments = [string[]]@('/KillProcess') },
                 @{ Arguments = [string[]]@('/MacOverride') },
                 @{ Arguments = [string[]]@('/MockTime') },
@@ -188,6 +189,20 @@ Describe 'WinPriv command-line contract (<Architecture>)' -Tag 'Safe' -ForEach $
                 Assert-WinPrivInvocationFailedCleanly $result
             }
             return @{ NegativeCases = $cases.Count }
+        }
+    }
+
+    It 'rejects empty or oversized right names before resolving an account' {
+        $config = Join-Path $sandbox.Root 'invalid-right.cfg'
+        foreach ($switch in '/GrantRight', '/RevokeRight') {
+            foreach ($right in '', ('x' * 32767), ('x' * 32768 + 'invalid')) {
+                [IO.File]::WriteAllText($config, "$switch `"$right`" WinPrivMissing-$([guid]::NewGuid())")
+                $result = Invoke-WinPriv -Architecture $Architecture -Sandbox $sandbox `
+                    -Arguments @('/LoadCommands', $config) -TimeoutSeconds 10
+                Assert-WinPrivInvocationFailedCleanly $result
+                $result.ExitCode | Should -Be 87
+                $result.StdOut | Should -Match 'Invalid right name'
+            }
         }
     }
 

@@ -292,7 +292,13 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 		else if (IsSwitch(L"/WithPrivs"))
 		{
 			if (!HasArgs(1)) return __LINE__;
-			for (const auto& sPriv : std::wstring_view(aArgv[++iArg]) | std::views::split(L','))
+			const std::wstring_view sPrivileges(aArgv[++iArg]);
+			if (sPrivileges.empty())
+			{
+				PrintMessage(L"ERROR: A privilege name is required for: %s\n", sArg.c_str());
+				return ERROR_INVALID_PARAMETER;
+			}
+			for (const auto& sPriv : sPrivileges | std::views::split(L','))
 				vPrivsToEnable.emplace_back(sPriv.begin(), sPriv.end());
 		}
 
@@ -524,7 +530,15 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 		else if (IsSwitch(L"/GrantRight") || IsSwitch(L"/RevokeRight"))
 		{
 			if (!HasArgs(2)) return __LINE__;
-			return ModifyAccountRights(aArgv[iArg + 2], { aArgv[iArg + 1] }, IsSwitch(L"/GrantRight")) ? 0 : __LINE__;
+
+			// The counted LSA string must fit its 16-bit byte lengths, including space for the terminator.
+			const std::wstring sRight(aArgv[iArg + 1]);
+			if (sRight.empty() || sRight.size() >= UNICODE_STRING_MAX_CHARS)
+			{
+				PrintMessage(L"ERROR: Invalid right name for: %s\n", sArg.c_str());
+				return ERROR_INVALID_PARAMETER;
+			}
+			return ModifyAccountRights(aArgv[iArg + 2], { sRight }, IsSwitch(L"/GrantRight")) ? 0 : __LINE__;
 		}
 
 		// remove deny-logon rights from a named account, or from every account when none is specified
