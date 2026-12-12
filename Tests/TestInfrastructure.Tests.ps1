@@ -270,6 +270,36 @@ Describe 'WinPriv partial security-fixture teardown' -Tag 'Safe', 'Admin' {
     }
 }
 
+Describe 'WinPriv stale run cleanup' -Tag 'Safe', 'Admin' {
+    It 'preserves the active run and only reclaims a previous owner of the same process ID' {
+        $suite = Join-Path $TestDrive 'runs'
+        $owner = Get-Process -Id $PID
+        $start = $owner.StartTime.ToUniversalTime()
+        foreach ($run in 'live', 'stale', 'incomplete') {
+            $root = Join-Path $suite $run
+            [void][IO.Directory]::CreateDirectory($root)
+            $time = switch ($run) {
+                'live' { $start.ToString('o') }
+                'stale' { $start.AddMilliseconds(-100).ToString('o') }
+                'incomplete' { $null }
+            }
+            $marker = @{
+                MarkerId = [guid]::NewGuid(); Root = $root; RunId = $run
+                Owner = @{ ProcessId = $PID; Path = $owner.Path; StartTimeUtc = $time }
+            }
+            $marker | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root '.winpriv-test-run.json')
+        }
+
+        $report = Invoke-WinPrivStaleRunReconciliation -SuiteRoot $suite
+        ($report.Runs | Where-Object Status -eq 'Active').Root | Should -Be (Join-Path $suite 'live')
+        ($report.Runs | Where-Object Status -eq 'Reconciled').Root | Should -Be (Join-Path $suite 'stale')
+        $report.ManualRecoveryCount | Should -Be 1
+        (Join-Path $suite 'live') | Should -Exist
+        (Join-Path $suite 'incomplete') | Should -Exist
+        (Join-Path $suite 'stale') | Should -Not -Exist
+    }
+}
+
 Describe 'WinPriv standalone sandbox placement' -Tag 'Safe', 'Admin' {
     It 'does not create an unmarked child beneath the suite run root' {
         $savedRunRoot = $env:WINPRIV_TEST_RUN_ROOT

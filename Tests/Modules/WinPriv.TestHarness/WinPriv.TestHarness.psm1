@@ -614,9 +614,15 @@ function Repair-WinPrivSandboxJournal {
         $processId = [int](Get-WinPrivObjectValue $entry.Metadata 'ProcessId')
         if ($processId -le 0) { [void][int]::TryParse([string]$entry.Identifier, [ref]$processId) }
         $path = [string](Get-WinPrivObjectValue $entry.Metadata 'Path')
-        $started = [string](Get-WinPrivObjectValue $entry.Metadata 'StartTimeUtc')
+        $started = Get-WinPrivObjectValue $entry.Metadata 'StartTimeUtc'
         if ($processId -le 0 -or [string]::IsNullOrWhiteSpace($path) -or [string]::IsNullOrWhiteSpace($started)) {
             [void]$errors.Add([pscustomobject]@{ Kind = 'Process'; Identifier = $entry.Identifier; Reason = 'PID, image path, and start time are required.' })
+            continue
+        }
+        if (-not (Test-WinPrivPathWithin -Child $path -Parent $root)) {
+            [void]$errors.Add([pscustomobject]@{
+                Kind = 'Process'; Identifier = $processId; Reason = 'The process image is outside the sandbox.'
+            })
             continue
         }
         if (Test-WinPrivProcessIdentity -ProcessId $processId -ExpectedPath $path -ExpectedStartUtc $started) {
@@ -1029,18 +1035,13 @@ function Test-WinPrivElevated {
 }
 
 function Test-WinPrivProcessIdentity {
-    param([int]$ProcessId, [string]$ExpectedPath, [string]$ExpectedStartUtc)
+    param([int]$ProcessId, [string]$ExpectedPath, [DateTime]$ExpectedStartUtc)
     try { $process = Get-Process -Id $ProcessId -ErrorAction Stop } catch { return $false }
     try {
-        if (-not [string]::IsNullOrWhiteSpace($ExpectedPath) -and
-            [IO.Path]::GetFullPath($process.Path) -ne [IO.Path]::GetFullPath($ExpectedPath)) { return $false }
-        if (-not [string]::IsNullOrWhiteSpace($ExpectedStartUtc)) {
-            $expected = [DateTime]::Parse($ExpectedStartUtc).ToUniversalTime()
-            if ([Math]::Abs(($process.StartTime.ToUniversalTime() - $expected).TotalSeconds) -gt 1) { return $false }
-        }
-        return $true
+        # JSON can return a DateTime directly. Converting it to text loses its UTC kind and fractional seconds.
+        return $process.StartTime.ToUniversalTime() -eq $ExpectedStartUtc.ToUniversalTime() -and
+            [IO.Path]::GetFullPath($process.Path) -eq [IO.Path]::GetFullPath($ExpectedPath)
     }
-    catch { return $false }
     finally { $process.Dispose() }
 }
 
@@ -1059,7 +1060,14 @@ function Invoke-WinPrivStaleRunReconciliation {
         if ($null -ne $currentPath -and $root -eq $currentPath) { continue }
         $runRecord = [ordered]@{ Root = $root; Status = 'Unknown'; Actions = @(); Reason = $null }
 
-        try { $marker = Assert-WinPrivRunMarker -Root $root -Parent $suitePath }
+        try {
+            $marker = Assert-WinPrivRunMarker -Root $root -Parent $suitePath
+            $owner = $marker.Owner
+            if ($owner.ProcessId -le 0 -or [string]::IsNullOrWhiteSpace($owner.Path) -or
+                -not $owner.StartTimeUtc) { throw 'The run owner identity is incomplete.' }
+            $active = Test-WinPrivProcessIdentity -ProcessId $owner.ProcessId -ExpectedPath $owner.Path `
+                -ExpectedStartUtc $owner.StartTimeUtc
+        }
         catch {
             $runRecord.Status = 'Unvalidated'; $runRecord.Reason = $_.Exception.Message
             [void]$manualRecovery.Add([pscustomobject]@{ Kind = 'RunRoot'; Identifier = $root; Reason = $runRecord.Reason })
@@ -1067,10 +1075,7 @@ function Invoke-WinPrivStaleRunReconciliation {
             continue
         }
 
-        $ownerId = [int](Get-WinPrivObjectValue $marker.Owner 'ProcessId')
-        if ($ownerId -gt 0 -and (Test-WinPrivProcessIdentity -ProcessId $ownerId `
-                -ExpectedPath ([string](Get-WinPrivObjectValue $marker.Owner 'Path')) `
-                -ExpectedStartUtc ([string](Get-WinPrivObjectValue $marker.Owner 'StartTimeUtc')))) {
+        if ($active) {
             $runRecord.Status = 'Active'; $runRecord.Reason = 'The marker owner process is still running with the recorded identity.'
             [void]$runs.Add([pscustomobject]$runRecord)
             continue
@@ -1096,7 +1101,8 @@ function Invoke-WinPrivStaleRunReconciliation {
             foreach ($sandboxDirectory in Get-ChildItem -LiteralPath $sandboxesRoot -Directory -Force -ErrorAction SilentlyContinue) {
                 $sandboxRoot = [IO.Path]::GetFullPath($sandboxDirectory.FullName)
                 try {
-                    $sandboxMarker = Assert-WinPrivSandboxMarker -Root $sandboxRoot -Parent $sandboxesRoot
+                    $sandboxMarker = Assert-WinPrivSandboxMarker -Root $sandboxRoot -Parent $sandboxesRoot `
+                        -MatchDirectoryName
                     $sandbox = [pscustomobject]@{ MarkerId = [string]$sandboxMarker.MarkerId; Root = $sandboxRoot; Journal = Join-Path $sandboxRoot 'cleanup-journal.jsonl' }
                     $repair = Repair-WinPrivSandboxJournal -Sandbox $sandbox -AllowRecovery
                     if ($null -ne $repair) {
