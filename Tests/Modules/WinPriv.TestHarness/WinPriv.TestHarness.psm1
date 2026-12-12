@@ -429,22 +429,28 @@ function New-WinPrivSandbox {
     $launchers = [ordered]@{}
     try {
         $nativeFixtureRoot = $env:WINPRIV_TEST_NATIVE_FIXTURE_ROOT
+        $fixtures = @('WinPrivHookImport.exe', 'WinPrivHookDelayLoad.exe', 'WinPrivHookDynamic.exe')
+        $requiredLaunchers = @('WinPriv.exe', 'WinPrivCmd.exe')
+        $libraries = @('WinPrivLibrary.dll', 'WinPriv-x86.dll', 'WinPriv-x64.dll', 'WinPriv-ARM64.dll')
+        $files = $requiredLaunchers + $libraries + $fixtures
         foreach ($item in ($Architecture | Select-Object -Unique)) {
             $sourceDirectory = Get-WinPrivArchitectureDirectory -BinaryRoot $binaryRoot -Architecture $item
             if ($null -eq $sourceDirectory) { throw "No $item binary directory exists under '$binaryRoot'." }
-            foreach ($required in @('WinPriv.exe', 'WinPrivCmd.exe')) {
+            foreach ($required in $requiredLaunchers) {
                 if (-not (Test-Path -LiteralPath (Join-Path $sourceDirectory $required) -PathType Leaf)) {
                     throw "Required $item launcher '$required' is missing from '$sourceDirectory'."
                 }
             }
             $destinationDirectory = Join-Path $dirs.Bin $item
             [void][IO.Directory]::CreateDirectory($destinationDirectory)
-            Get-ChildItem -LiteralPath $sourceDirectory -File | ForEach-Object {
+
+            # A sibling .cfg would replace the test command with the binary owner's local configuration.
+            Get-ChildItem -LiteralPath $sourceDirectory -File | Where-Object Name -In $files | ForEach-Object {
                 Copy-Item -LiteralPath $_.FullName -Destination $destinationDirectory -Force
             }
             if (-not [string]::IsNullOrWhiteSpace($nativeFixtureRoot)) {
                 $nativeFixtureDirectory = Join-Path ([IO.Path]::GetFullPath($nativeFixtureRoot)) $item
-                foreach ($fixture in @('WinPrivHookImport.exe', 'WinPrivHookDelayLoad.exe', 'WinPrivHookDynamic.exe')) {
+                foreach ($fixture in $fixtures) {
                     $fixturePath = Join-Path $nativeFixtureDirectory $fixture
                     if (Test-Path -LiteralPath $fixturePath -PathType Leaf) {
                         Copy-Item -LiteralPath $fixturePath -Destination $destinationDirectory -Force

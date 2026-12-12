@@ -301,6 +301,31 @@ Describe 'WinPriv stale run cleanup' -Tag 'Safe', 'Admin' {
 }
 
 Describe 'WinPriv standalone sandbox placement' -Tag 'Safe', 'Admin' {
+    It 'keeps local launcher configurations and unrelated files out of the sandbox' {
+        $oldBinaryRoot = $env:WINPRIV_TEST_BINARY_ROOT
+        $oldFixtureRoot = $env:WINPRIV_TEST_NATIVE_FIXTURE_ROOT
+        $sandbox = $null
+        try {
+            $env:WINPRIV_TEST_BINARY_ROOT = Join-Path $TestDrive 'binaries'
+            $env:WINPRIV_TEST_NATIVE_FIXTURE_ROOT = $null
+            $source = Join-Path $env:WINPRIV_TEST_BINARY_ROOT 'x64'
+            [void][IO.Directory]::CreateDirectory($source)
+            $expected = @('WinPriv.exe', 'WinPrivCmd.exe', 'WinPriv-x86.dll', 'WinPrivHookImport.exe')
+            foreach ($name in $expected + @('WinPriv.cfg', 'WinPrivCmd.cfg', 'notes.txt')) {
+                [IO.File]::WriteAllText((Join-Path $source $name), 'fixture')
+            }
+
+            $sandbox = New-WinPrivSandbox -Architecture x64
+            @(Get-ChildItem -LiteralPath $sandbox.Launchers.x64.Root -File -Name | Sort-Object) |
+                Should -Be @($expected | Sort-Object)
+        }
+        finally {
+            $env:WINPRIV_TEST_BINARY_ROOT = $oldBinaryRoot
+            $env:WINPRIV_TEST_NATIVE_FIXTURE_ROOT = $oldFixtureRoot
+            if ($null -ne $sandbox) { Remove-WinPrivSandbox -Sandbox $sandbox -Force | Out-Null }
+        }
+    }
+
     It 'does not create an unmarked child beneath the suite run root' {
         $savedRunRoot = $env:WINPRIV_TEST_RUN_ROOT
         $savedCleanupEventsPath = $env:WINPRIV_TEST_CLEANUP_EVENTS_PATH
