@@ -25,6 +25,8 @@ BOOL GrantAllRights(const std::wstring& sAccountName);
 std::wstring ArgvToCommandLine(unsigned int iStart, unsigned int iEnd, std::span<LPWSTR const> vArgs);
 void KillProcesses(const std::vector<std::wstring>& vProcessNames, DWORD iSessionId = MAXDWORD);
 bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLONG& iOffset);
+std::wstring ProtectCryptoPin(LPWSTR sValue);
+bool UnprotectCryptoPin(std::wstring_view sValue, std::span<WCHAR> vPin);
 std::wstring ResolveFileRulePath(std::wstring path);
 std::wstring NormalizeHostName(std::wstring_view name);
 void PrintMessage(_Printf_format_string_ const wchar_t* format, ...);
@@ -60,15 +62,16 @@ inline constexpr wchar_t WINPRIV_EV_MEDIUM_PLUS[] = L"_WINPRIV_EV_MEDIUM_PLUS_";
 inline constexpr wchar_t WINPRIV_EV_CLM[] = L"_WINPRIV_EV_CLM_";
 inline constexpr wchar_t WINPRIV_EV_MOCK_TIME[] = L"_WINPRIV_EV_MOCK_TIME_";
 inline constexpr wchar_t WINPRIV_EV_CONSOLE_TOKEN[] = L"_WINPRIV_EV_CONSOLE_TOKEN_";
+inline constexpr wchar_t WINPRIV_EV_CRYPTO_PIN[] = L"_WINPRIV_EV_CRYPTO_PIN_";
 inline constexpr wchar_t WINPRIV_EV_ALLOW_CREATE_PROCESS_AS_SYSTEM[] = L"_WINPRIV_EV_ALLOW_CREATE_PROCESS_AS_SYSTEM_";
 
-inline constexpr std::array<LPCWSTR, 21> WinPrivSettingNames{
+inline constexpr std::array<LPCWSTR, 22> WinPrivSettingNames{
 	WINPRIV_EV_RELAUNCH_MODE, WINPRIV_EV_REG_OVERRIDE, WINPRIV_EV_MAC_OVERRIDE, WINPRIV_EV_BACKUP_RESTORE,
 	WINPRIV_EV_DISABLE_AMSI, WINPRIV_EV_BREAK_LOCKS, WINPRIV_EV_PRIVLIST, WINPRIV_EV_PARENT_PID,
 	WINPRIV_EV_HOST_OVERRIDE, WINPRIV_EV_ADMIN_IMPERSONATE, WINPRIV_EV_SERVER_EDITION, WINPRIV_EV_RECORD_CRYPTO,
 	WINPRIV_EV_SQL_CONNECT_SHOW, WINPRIV_EV_SQL_CONNECT_SEARCH, WINPRIV_EV_SQL_CONNECT_REPLACE,
 	WINPRIV_EV_MEDIUM_PLUS, WINPRIV_EV_CLM, WINPRIV_EV_MOCK_TIME, WINPRIV_EV_FILE_RULES,
-	WINPRIV_EV_CONSOLE_TOKEN, WINPRIV_EV_ALLOW_CREATE_PROCESS_AS_SYSTEM,
+	WINPRIV_EV_CONSOLE_TOKEN, WINPRIV_EV_CRYPTO_PIN, WINPRIV_EV_ALLOW_CREATE_PROCESS_AS_SYSTEM,
 };
 
 //

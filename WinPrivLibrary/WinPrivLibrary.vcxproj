@@ -43,7 +43,7 @@
       <EntryPointSymbol>WinPrivDllEntry</EntryPointSymbol>
       <AdditionalOptions>/Brepro /export:DetourFinishHelperProcess,@1,NONAME %(AdditionalOptions)</AdditionalOptions>
       <AdditionalDependencies>kernel32.lib;user32.lib;ws2_32.lib;iphlpapi.lib;netapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <DelayLoadDLLs>ws2_32.dll;iphlpapi.dll;netapi32.dll;shell32.dll;ole32.dll;oleaut32.dll;odbc32.dll;bcrypt.dll;amsi.dll;wldp.dll;dnsapi.dll;ncrypt.dll;wtsapi32.dll;api-ms-win-core-localization-l1-2-0.dll;credui.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <DelayLoadDLLs>ws2_32.dll;iphlpapi.dll;netapi32.dll;shell32.dll;ole32.dll;oleaut32.dll;odbc32.dll;bcrypt.dll;amsi.dll;wldp.dll;dnsapi.dll;ncrypt.dll;crypt32.dll;wtsapi32.dll;api-ms-win-core-localization-l1-2-0.dll;credui.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

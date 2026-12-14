@@ -70,6 +70,9 @@ Network, Security & Database Hooks
   /AmsiOn, /AmsiOff          Preserve or disable AMSI scanning (last switch wins).
   /ClmOn, /ClmOff            Enforce or disable PowerShell Constrained Language Mode (last wins).
   /UseConsoleToken           Route smart-card/hardware-token APIs to local readers (incl. RDP).
+  /CryptoPin <PIN|SecureString>
+                             Supply a smart-card PIN without prompting (plaintext or Windows
+                             ConvertFrom-SecureString output without a key).
   /RecordCrypto <Dir|SHOW>   Capture BCrypt/Crypt/RtlEncryptMemory plaintext to Dir or display it.
   /SqlConnectShow            Display intercepted ODBC and ADO connection strings.
   /SqlConnectSearchReplace <Regex> <Replace>

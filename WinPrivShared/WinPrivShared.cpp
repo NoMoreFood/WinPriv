@@ -10,6 +10,9 @@
 #include <winternl.h>
 #include <TlHelp32.h>
 #include <ntlsa.h>
+#include <wincred.h>
+#include <wincrypt.h>
+#include <dpapi.h>
 
 #include <algorithm>
 #include <array>
@@ -20,6 +23,7 @@
 #include <cwchar>
 #include <cwctype>
 #include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -29,6 +33,7 @@
 
 #pragma comment(lib, "ntdll.lib")
 #pragma comment(lib, "normaliz.lib")
+#pragma comment(lib, "crypt32.lib")
 
 void PrintMessage(_Printf_format_string_ const wchar_t* format, ...)
 {
@@ -44,6 +49,52 @@ void PrintMessage(_Printf_format_string_ const wchar_t* format, ...)
 	va_end(args);
 	if (WinPrivUsesConsoleSubsystem()) std::wprintf(L"%s", message.c_str());
 	else MessageBoxW(nullptr, message.c_str(), L"WinPriv Message", MB_OK | MB_SYSTEMMODAL);
+}
+
+bool UnprotectCryptoPin(std::wstring_view sValue, std::span<WCHAR> vPin)
+{
+	// ConvertFrom-SecureString encodes a current-user DPAPI blob as pairs of hexadecimal digits.
+	if (sValue.empty() || sValue.size() >= _MAX_ENV || sValue.size() % 2 != 0) return false;
+	const DWORD iSize = static_cast<DWORD>(sValue.size() / 2);
+	std::unique_ptr<BYTE[]> pBytes(new (std::nothrow) BYTE[iSize]);
+	DATA_BLOB tInput{ iSize, pBytes.get() }, tOutput{};
+	if (!pBytes || !CryptStringToBinaryW(sValue.data(), iSize * 2, CRYPT_STRING_HEXRAW,
+		tInput.pbData, &tInput.cbData, nullptr, nullptr) || tInput.cbData != iSize ||
+		!CryptUnprotectData(&tInput, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &tOutput))
+		return false;
+	ScopeExit oCleanup([&] { SecureZeroMemory(tOutput.pbData, tOutput.cbData); LocalFree(tOutput.pbData); });
+
+	// Validate the entire UTF-16 value before copying it into the provider's terminated buffer.
+	const size_t iLength = tOutput.cbData / sizeof(WCHAR);
+	if (iLength == 0 || iLength > CREDUI_MAX_PASSWORD_LENGTH || tOutput.cbData % sizeof(WCHAR) != 0 ||
+		wmemchr(reinterpret_cast<LPCWSTR>(tOutput.pbData), L'\0', iLength)) return false;
+	if (vPin.empty()) return true;
+	if (iLength >= vPin.size()) return false;
+	memcpy(vPin.data(), tOutput.pbData, tOutput.cbData);
+	vPin[iLength] = L'\0';
+	return true;
+}
+
+std::wstring ProtectCryptoPin(LPWSTR sValue)
+{
+	// Reject unusable PowerShell values before a provider can count them as incorrect PINs.
+	const std::wstring_view sPin(sValue);
+	if (_wcsnicmp(sValue, L"01000000d08c9ddf", 16) == 0)
+		return UnprotectCryptoPin(sPin, {}) ? std::wstring(sPin) : std::wstring{};
+	if (sPin.empty() || sPin.size() > CREDUI_MAX_PASSWORD_LENGTH || sPin == L"System.Security.SecureString" ||
+		_wcsnicmp(sValue, L"76492d1116743f0423413b16050a5345", 32) == 0) return {};
+
+	// Only pass protected values through WinPriv settings and internal relaunches.
+	DATA_BLOB tInput{ static_cast<DWORD>(sPin.size() * sizeof(WCHAR)), reinterpret_cast<PBYTE>(sValue) }, tOutput{};
+	if (!CryptProtectData(&tInput, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &tOutput))
+		return {};
+	ScopeExit oCleanup([&] { LocalFree(tOutput.pbData); });
+	DWORD iLength = tOutput.cbData * 2 + 1;
+	std::wstring sProtected(iLength, L'\0');
+	if (!CryptBinaryToStringW(tOutput.pbData, tOutput.cbData, CRYPT_STRING_HEXRAW | CRYPT_STRING_NOCRLF,
+		sProtected.data(), &iLength)) return {};
+	sProtected.resize(iLength);
+	return sProtected;
 }
 
 std::wstring NormalizeHostName(std::wstring_view name)

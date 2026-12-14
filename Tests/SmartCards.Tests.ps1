@@ -64,18 +64,80 @@ Describe 'WinPriv local hardware tokens (<Architecture>)' -Tag 'Safe' -ForEach $
         }
     }
 
+    It 'supplies plaintext and PowerShell PINs only when the smart-card provider needs one' {
+        $fixture = Resolve-WinPrivNativeFixture -Sandbox $sandbox -Architecture $Architecture
+        if (-not $fixture) {
+            Skip-WinPrivCapability -Id 'smartcard.crypto-pin' -Architecture $Architecture `
+                -Reason 'The native hook-loading fixture is absent from the supplied binary root.'
+            return
+        }
+        Invoke-WinPrivCapability -Id 'smartcard.crypto-pin' -Architecture $Architecture -Body {
+            $pin = '00Ω4'
+            $protected = ConvertTo-SecureString $pin -AsPlainText -Force | ConvertFrom-SecureString
+            $config = Join-Path $sandbox.Working 'pin.cfg'
+            [IO.File]::WriteAllText($config, "/UseConsoleToken /CryptoPin $protected")
+            foreach ($case in @(
+                @{ Arguments = @('/cRyPtOpIn', $pin) },
+                @{ Arguments = @('/CryptoPin', $protected.ToUpperInvariant()) },
+                @{ Arguments = @('/CryptoPin', 'overridden', '/LoadCommands', $config) }
+            )) {
+                $result = Invoke-WinPriv -Architecture $Architecture -Sandbox $sandbox `
+                    -Arguments ($case.Arguments + @($fixture, '--smartcard-enrollment'))
+                Assert-WinPrivInvocationSucceeded $result
+                $result.StdOut | Should -Not -Match $pin
+                $payload = $result.StdOut | ConvertFrom-Json -ErrorAction Stop
+                $payload.enrollmentScenarios | Should -Be 57
+            }
+            return $payload
+        }
+    }
+
+    It 'propagates only the protected PIN through a custom child environment' {
+        $pin = '00Ω4'
+        $child = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox -Launcher WinPriv `
+            -WinPrivArguments @('/CryptoPin', $pin) -Operation create-process -Arguments @{
+                api = 'W'; childOperation = 'state'; customEnvironment = @{}
+                childArguments = @{ environmentNames = @('_WINPRIV_EV_CRYPTO_PIN_') }
+            }
+        Assert-WinPrivInvocationSucceeded $child
+        $value = $child.ProbeResult.result.childResult.result.environment._WINPRIV_EV_CRYPTO_PIN_
+        ($value | ConvertTo-SecureString | ConvertFrom-SecureString -AsPlainText) | Should -BeExactly $pin
+    }
+
+    It 'rejects unusable PINs before launch without disclosing them' {
+        $secure = ConvertTo-SecureString '1234' -AsPlainText -Force
+        $protected = $secure | ConvertFrom-SecureString
+        $withNull = ConvertTo-SecureString "12`034" -AsPlainText -Force | ConvertFrom-SecureString
+        foreach ($value in @(
+            $protected.Substring(0, 40), ($protected + 'f'), ($protected.Substring(0, 60) + 'zz'),
+            ($secure | ConvertFrom-SecureString -Key ([byte[]]::new(16))), $secure.ToString(), $withNull,
+            ('a' * 257)
+        )) {
+            $result = Invoke-WinPriv -Architecture $Architecture -Sandbox $sandbox `
+                -Arguments @('/CryptoPin', $value, $env:ComSpec, '/d', '/c', 'exit 0')
+            Assert-WinPrivInvocationFailedCleanly $result
+            $result.ExitCode | Should -Be 87
+            $result.StdOut | Should -Match '/CryptoPin'
+            ($result.StdOut + $result.StdErr) | Should -Not -Match ([regex]::Escape($value))
+        }
+    }
+
     It 'preserves software-key operations, silent flags, and invalid-handle errors without prompting' {
         Invoke-WinPrivCapability -Id 'smartcard.signing-pass-through' -Architecture $Architecture -Body {
             $native = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox -Operation software-signing
             $local = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox -Operation software-signing `
                 -WinPrivArguments @('/UseConsoleToken')
+            $configured = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox `
+                -Operation software-signing -WinPrivArguments @('/CryptoPin', '1234')
             Assert-WinPrivInvocationSucceeded $native
             Assert-WinPrivInvocationSucceeded $local
+            Assert-WinPrivInvocationSucceeded $configured
             foreach ($property in @('invalidHandleStatus', 'invalidFinalizeStatus', 'invalidCertificateStatus')) {
                 $local.ProbeResult.result.$property | Should -Not -Be 0
                 $local.ProbeResult.result.$property | Should -Be $native.ProbeResult.result.$property
+                $configured.ProbeResult.result.$property | Should -Be $native.ProbeResult.result.$property
             }
-            foreach ($invocation in @($native, $local)) {
+            foreach ($invocation in @($native, $local, $configured)) {
                 @($invocation.ProbeResult.result.signatures) | Should -HaveCount 2
                 foreach ($signature in $invocation.ProbeResult.result.signatures) {
                     $signature.sizeStatus | Should -Be 0

@@ -22,7 +22,7 @@ static struct
     DWORD promptStatus, calls, prompts, pins, credentialSize;
     DWORD flags[2];
     NCRYPT_KEY_HANDLE key;
-    LPCWSTR property;
+    LPCWSTR property, expectedPin;
     PBYTE input;
     DWORD inputSize;
     bool parametersValid, credentialsCleared;
@@ -176,8 +176,9 @@ static SECURITY_STATUS WINAPI SetKeyProperty(NCRYPT_HANDLE hObject, LPCWSTR sPro
     if (sProperty != nullptr && wcscmp(sProperty, NCRYPT_PIN_PROPERTY) == 0)
     {
         ++enrollment.pins;
+        const size_t iSize = (wcslen(enrollment.expectedPin) + 1) * sizeof(WCHAR);
         enrollment.parametersValid &= hObject == enrollment.key && iFlags == NCRYPT_SILENT_FLAG &&
-            iInputSize == sizeof(L"1234") && memcmp(pInput, L"1234", sizeof(L"1234")) == 0;
+            iInputSize == iSize && memcmp(pInput, enrollment.expectedPin, iSize) == 0;
         return enrollment.pinStatus;
     }
     enrollment.parametersValid &= sProperty == enrollment.property &&
@@ -191,12 +192,30 @@ static SECURITY_STATUS WINAPI SignEnrollmentHash(NCRYPT_KEY_HANDLE hKey, VOID*, 
     return OperationStatus(hKey, iFlags);
 }
 
+static SECURITY_STATUS WINAPI Decrypt(NCRYPT_KEY_HANDLE hKey, PBYTE pInput, DWORD iSize, VOID*,
+    PBYTE, DWORD, DWORD*, DWORD iFlags)
+{
+    enrollment.parametersValid &= pInput == enrollment.input && iSize == enrollment.inputSize;
+    return OperationStatus(hKey, iFlags);
+}
+
+static SECURITY_STATUS WINAPI SecretAgreement(NCRYPT_KEY_HANDLE hKey, NCRYPT_KEY_HANDLE hPeer,
+    NCRYPT_SECRET_HANDLE*, DWORD iFlags)
+{
+    enrollment.parametersValid &= hPeer == 3;
+    return OperationStatus(hKey, iFlags);
+}
+
 int TestSmartCardEnrollment()
 {
     TrueNCryptFinalizeKey = FinalizeKey;
     TrueNCryptSetProperty = SetKeyProperty;
     TrueNCryptSignHash = SignEnrollmentHash;
-    const struct
+    TrueNCryptDecrypt = Decrypt;
+    TrueNCryptSecretAgreement = SecretAgreement;
+    if (!LoadCryptoPin()) return 1;
+    const bool bConfigured = pProtectedPin != nullptr;
+    const struct Scenario
     {
         USHORT protocol = 2;
         bool smartCard = true;
@@ -224,13 +243,28 @@ int TestSmartCardEnrollment()
         { .retryStatus = NTE_SILENT_CONTEXT, .expectedStatus = NTE_SILENT_CONTEXT },
         { .retryStatus = SCARD_W_REMOVED_CARD, .expectedStatus = SCARD_W_REMOVED_CARD },
     };
+    const Scenario configuredCases[] = {
+        { .prompts = 0 },
+        { .protocol = 0, .prompts = 0 },
+        { .flags = NCRYPT_SILENT_FLAG, .prompts = 0 },
+        { .firstStatus = ERROR_SUCCESS, .calls = 1, .prompts = 0, .pins = 0 },
+        { .smartCard = false, .expectedStatus = NTE_SILENT_CONTEXT, .calls = 1, .prompts = 0, .pins = 0 },
+        { .firstStatus = SCARD_W_REMOVED_CARD, .expectedStatus = SCARD_W_REMOVED_CARD,
+            .calls = 1, .prompts = 0, .pins = 0 },
+        { .pinStatus = SCARD_W_WRONG_CHV, .expectedStatus = SCARD_W_WRONG_CHV, .calls = 1, .prompts = 0 },
+        { .retryStatus = SCARD_W_WRONG_CHV, .expectedStatus = SCARD_W_WRONG_CHV, .prompts = 0 },
+        { .retryStatus = NTE_SILENT_CONTEXT, .expectedStatus = NTE_SILENT_CONTEXT, .prompts = 0 },
+    };
 
-    // Cover key generation, certificate installation on a fresh handle, and request signing.
+    // Exercise configured PINs through the launcher's protected setting and simulated provider calls.
+    const auto scenarios = bConfigured ? std::span<const Scenario>(configuredCases) : std::span<const Scenario>(cases);
+    constexpr DWORD flags[] = { NCRYPT_NO_KEY_VALIDATION, NCRYPT_PERSIST_FLAG, BCRYPT_PAD_PKCS1,
+        NCRYPT_PAD_OAEP_FLAG, 0 };
     BYTE aCertificate[] = { 0x30, 0x00 };
     DWORD iScenarios = 0;
-    for (DWORD iOperation = 0; iOperation < 3; ++iOperation)
+    for (DWORD iOperation = 0; iOperation < (bConfigured ? ARRAYSIZE(flags) : 3); ++iOperation)
     {
-        for (const auto& test : cases)
+        for (const auto& test : scenarios)
         {
             enrollment = {};
             enrollment.firstStatus = test.firstStatus;
@@ -239,19 +273,26 @@ int TestSmartCardEnrollment()
             enrollment.promptStatus = test.promptStatus;
             enrollment.key = test.key;
             enrollment.property = NCRYPT_CERTIFICATE_PROPERTY;
+            enrollment.expectedPin = bConfigured ? L"00\u03A94" : L"1234";
             enrollment.input = aCertificate;
             enrollment.inputSize = sizeof(aCertificate);
             enrollment.parametersValid = enrollment.credentialsCleared = true;
             iProtocol = test.protocol;
             bSmartCardProvider = test.smartCard;
-            const DWORD iFlags = test.flags | (iOperation == 0 ? NCRYPT_NO_KEY_VALIDATION :
-                iOperation == 1 ? NCRYPT_PERSIST_FLAG : BCRYPT_PAD_PKCS1);
-            const SECURITY_STATUS iStatus = iOperation == 0 ? DetourNCryptFinalizeKey(test.key, iFlags) :
-                iOperation == 1 ? DetourNCryptSetProperty(test.key, enrollment.property,
-                    aCertificate, sizeof(aCertificate), iFlags) :
-                DetourNCryptSignHash(test.key, nullptr, nullptr, 0, nullptr, 0, nullptr, iFlags);
+            const DWORD iFlags = test.flags | flags[iOperation];
+            SECURITY_STATUS iStatus;
+            switch (iOperation)
+            {
+            case 0: iStatus = DetourNCryptFinalizeKey(test.key, iFlags); break;
+            case 1: iStatus = DetourNCryptSetProperty(test.key, enrollment.property,
+                aCertificate, sizeof(aCertificate), iFlags); break;
+            case 2: iStatus = DetourNCryptSignHash(test.key, nullptr, nullptr, 0, nullptr, 0, nullptr, iFlags); break;
+            case 3: iStatus = DetourNCryptDecrypt(test.key, aCertificate, sizeof(aCertificate),
+                nullptr, nullptr, 0, nullptr, iFlags); break;
+            default: iStatus = DetourNCryptSecretAgreement(test.key, 3, nullptr, iFlags); break;
+            }
             const DWORD iExpectedFlags = iFlags |
-                (test.protocol != 0 && test.smartCard && test.key != 0 ? NCRYPT_SILENT_FLAG : 0u);
+                ((bConfigured || test.protocol != 0) && test.smartCard && test.key != 0 ? NCRYPT_SILENT_FLAG : 0u);
             if (iStatus != test.expectedStatus || enrollment.calls != test.calls ||
                 enrollment.prompts != test.prompts || enrollment.pins != test.pins ||
                 enrollment.flags[0] != iExpectedFlags ||
@@ -261,6 +302,16 @@ int TestSmartCardEnrollment()
                 std::fwprintf(stderr, L"Smart-card enrollment failed: operation %lu, scenario %lu, status %#lx.\n",
                     iOperation, iScenarios, static_cast<ULONG>(iStatus));
                 return 1;
+            }
+
+            // Simulate an application retry after the provider rejects a configured PIN.
+            if (bConfigured && iStatus == SCARD_W_WRONG_CHV)
+            {
+                enrollment.calls = 0;
+                if (DetourNCryptSignHash(test.key, nullptr, nullptr, 0, nullptr, 0, nullptr, 0) != iStatus ||
+                    enrollment.pins != 1 || enrollment.prompts != 0 || enrollment.calls != 1) return 1;
+                iRejectedPinStatus = ERROR_SUCCESS;
+                ++iScenarios;
             }
             ++iScenarios;
         }

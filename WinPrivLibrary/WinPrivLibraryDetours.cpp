@@ -759,7 +759,7 @@ static void RecordCryptoData(LPCWSTR sFunction, PUCHAR pData, DWORD iDataLen) no
 {
 	// Several crypto APIs support size-query calls with a null data buffer.
 	// Those calls contain no plaintext to record and must remain side-effect free.
-	if (sFunction == nullptr || pData == nullptr || iDataLen == 0) return;
+	if (bSettingSmartCardPin || sFunction == nullptr || pData == nullptr || iDataLen == 0) return;
 
 	// Recording must not change the crypto operation's error state or leak allocation failures to its caller.
 	const DWORD iLastError = GetLastError();

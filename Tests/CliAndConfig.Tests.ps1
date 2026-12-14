@@ -5,7 +5,7 @@ BeforeAll {
     $documentedSwitches = @(
         '/AdminImpersonate', '/AllowCreateProcessAsSystem', '/AmsiOff', '/AmsiOn', '/AskMessage',
         '/BreakRemoteLocks', '/BypassFileSecurity',
-        '/ClearDenyRights', '/ClmOn', '/ClmOff', '/ExtractLibrary', '/FileRedirect',
+        '/ClearDenyRights', '/ClmOn', '/ClmOff', '/CryptoPin', '/ExtractLibrary', '/FileRedirect',
         '/FipsOff', '/FipsOn', '/GrantAllRights', '/GrantRight', '/Help', '/HostOverride', '/KillProcess',
         '/ListPrivileges', '/LoadCommands', '/MacOverride', '/MeasureTime', '/MediumPlus', '/MockTime',
         '/PolicyBlock', '/RecordCrypto', '/RegBlock', '/RegOverride', '/RevokeRight',
@@ -168,6 +168,8 @@ Describe 'WinPriv command-line contract (<Architecture>)' -Tag 'Safe' -ForEach $
                 @{ Arguments = [string[]]@('/WindowStyle', '') },
                 @{ Arguments = [string[]]@('/WindowStyle', 'Invisible') },
                 @{ Arguments = [string[]]@('/HostOverride', 'source.invalid') },
+                @{ Arguments = [string[]]@('/CryptoPin') },
+                @{ Arguments = [string[]]@('/CryptoPin', '') },
                 @{ Arguments = [string[]]@('/RecordCrypto') },
                 @{ Arguments = [string[]]@('/RecordCrypto', $recordingFile) },
                 @{ Arguments = [string[]]@('/SqlConnectSearchReplace', 'find') },

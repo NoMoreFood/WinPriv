@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,6 +73,7 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 	// settings populated by command line arguments
 	std::vector<std::wstring> vPrivsToEnable;
 	std::vector<std::wstring> vProcessesToKill;
+	std::deque<std::wstring> vProtectedPins;
 	std::wstring sRegistryOverride;
 	std::wstring sFileRules;
 	std::wstring sHostOverride;
@@ -489,6 +491,23 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 		{
 			if (!SetSetting(L"__COMPAT_LAYER", L"RunAsInvoker") ||
 				!SetSetting(WINPRIV_EV_ADMIN_IMPERSONATE, L"1")) return __LINE__;
+		}
+
+		// Keep protected arguments stable when command files or a new logon rebuild the command line.
+		else if (IsSwitch(L"/CryptoPin"))
+		{
+			if (!HasArgs(1)) return __LINE__;
+			LPWSTR& sPin = aArgv[++iArg];
+			auto& sProtected = vProtectedPins.emplace_back(ProtectCryptoPin(sPin));
+			SecureZeroMemory(sPin, wcslen(sPin) * sizeof(WCHAR));
+			if (sProtected.empty())
+			{
+				PrintMessage(L"ERROR: /CryptoPin requires a PIN or a valid current-user "
+					L"ConvertFrom-SecureString value without a key.\n");
+				return ERROR_INVALID_PARAMETER;
+			}
+			sPin = sProtected.data();
+			if (!SetSetting(WINPRIV_EV_CRYPTO_PIN, sPin)) return __LINE__;
 		}
 
 		// record encrypt/decrypt operations to a directory, or display them when 'SHOW' is specified

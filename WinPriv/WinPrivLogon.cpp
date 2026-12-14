@@ -183,7 +183,7 @@ int LaunchNewLogon(const int iArgc, wchar_t* aArgv[])
 
 	if (bCreateResult == 0)
 	{
-		PrintMessage(L"ERROR: Problem starting process (%d) (%s).\n", GetLastError(), sCommand.c_str());
+		PrintMessage(L"ERROR: Problem starting process (error %lu).\n", GetLastError());
 		return __LINE__;
 	}
 
