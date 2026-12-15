@@ -460,7 +460,7 @@ function New-WinPrivSandbox {
             $launchers[$item] = [pscustomobject]@{
                 Root = $destinationDirectory; WinPriv = Join-Path $destinationDirectory 'WinPriv.exe'
                 WinPrivCmd = Join-Path $destinationDirectory 'WinPrivCmd.exe'
-                Library = Join-Path $destinationDirectory 'WinPrivLibrary.dll'
+                Library = Join-Path $destinationDirectory "WinPriv-$item.dll"
             }
         }
 

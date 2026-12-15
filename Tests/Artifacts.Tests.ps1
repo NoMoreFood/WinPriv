@@ -12,7 +12,7 @@ Describe 'WinPriv build artifacts' -Tag 'Safe' {
     It 'contains CFG instrumentation and call-target metadata in every architecture' {
         Invoke-WinPrivCapability -Id 'artifact.cfg-metadata' -Architecture All -Body {
             foreach ($architecture in @('x86', 'x64', 'ARM64')) {
-                foreach ($fileName in @('WinPriv.exe', 'WinPrivCmd.exe', 'WinPrivLibrary.dll')) {
+                foreach ($fileName in @('WinPriv.exe', 'WinPrivCmd.exe', "WinPriv-$architecture.dll")) {
                     $path = Join-Path $binaryRoot "$architecture\$fileName"
                     $path | Should -Exist
                     $metadata = Get-PeControlFlowGuard -Path $path
@@ -112,12 +112,19 @@ Describe 'WinPriv library payloads (<Architecture>)' -Tag 'Safe' -ForEach (Get-W
             )
             foreach ($library in $libraries) {
                 $extracted = Join-Path $launcherDirectory $library.File
-                $built = Join-Path (Join-Path $env:WINPRIV_TEST_BINARY_ROOT $library.Architecture) 'WinPrivLibrary.dll'
+                $directory = Join-Path $env:WINPRIV_TEST_BINARY_ROOT $library.Architecture
+                $published = Join-Path $directory $library.File
                 $extracted | Should -Exist
                 (Get-WinPrivPeArchitecture -Path $extracted) | Should -Be $library.Architecture
-                $built | Should -Exist
-                (Get-FileHash $extracted -Algorithm SHA256).Hash | Should -Be `
-                    (Get-FileHash $built -Algorithm SHA256).Hash
+                $published | Should -Exist
+                $hash = (Get-FileHash -LiteralPath $extracted).Hash
+                $hash | Should -Be (Get-FileHash -LiteralPath $published).Hash
+
+                # Build directories also contain the original library used to assemble the bundle.
+                $intermediate = Join-Path $directory 'WinPrivLibrary.dll'
+                if (Test-Path -LiteralPath $intermediate -PathType Leaf) {
+                    $hash | Should -Be (Get-FileHash -LiteralPath $intermediate).Hash
+                }
             }
             return $libraries
         }
