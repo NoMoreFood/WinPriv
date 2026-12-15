@@ -1220,11 +1220,13 @@ function Complete-WinPrivCapabilityReport {
         throw "No capabilities for the $Profile profile were found in '$ManifestPath'."
     }
 
-    $rawResults = if (-not [string]::IsNullOrWhiteSpace($env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH) -and
-        (Test-Path -LiteralPath $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH -PathType Leaf)) {
-        @(Read-WinPrivJsonLines -Path $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH)
-    } else { $script:CapabilityResults.ToArray() }
-    $results = @($rawResults | Group-Object { "$($_.Id)`0$($_.Architecture)" } | ForEach-Object { $_.Group | Sort-Object TimestampUtc | Select-Object -Last 1 })
+    $results = @(
+        if (-not [string]::IsNullOrWhiteSpace($env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH) -and
+            (Test-Path -LiteralPath $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH -PathType Leaf)) {
+            Read-WinPrivJsonLines -Path $env:WINPRIV_TEST_CAPABILITY_RESULTS_PATH
+        } else { $script:CapabilityResults.ToArray() }
+    )
+    $priority = @{ Failed = 0; Unavailable = 1; PartiallyVerified = 2; Verified = 3 }
 
     $coverage = [Collections.Generic.List[object]]::new()
     $missing = [Collections.Generic.List[object]]::new()
@@ -1239,7 +1241,9 @@ function Complete-WinPrivCapabilityReport {
         $capabilityArchitectures = if ($null -ne $explicitArchitecture) { @($explicitArchitecture) } else { @($Architecture) }
 
         foreach ($item in $capabilityArchitectures) {
-            $result = $results | Where-Object { $_.Id -eq $id -and ($_.Architecture -eq $item -or $_.Architecture -eq 'All') } | Select-Object -Last 1
+            # A capability must account for every applicable scenario, regardless of execution order.
+            $events = @($results | Where-Object { $_.Id -eq $id -and $_.Architecture -in @($item, 'All') })
+            $result = $events | Sort-Object { $priority[$_.Status] } | Select-Object -First 1
             $seeded = $false
             if ($null -eq $result -and -not [string]::IsNullOrWhiteSpace($defaultStatus)) {
                 $result = [pscustomobject]@{
@@ -1254,7 +1258,12 @@ function Complete-WinPrivCapabilityReport {
                 [void]$coverage.Add([pscustomobject]@{ Id = $id; Architecture = $item; Status = 'Failed'; Reason = 'No capability evidence event was emitted; this manifest capability is missing test evidence.'; Seeded = $false; Gate = $gateValue })
                 continue
             }
-            [void]$coverage.Add([pscustomobject]@{ Id = $id; Architecture = $item; Status = $result.Status; Reason = $result.Reason; Seeded = $seeded; Evidence = $result.Evidence; Gate = $gateValue })
+            $evidence = $result.Evidence
+            if ($events.Count -gt 1) { $evidence = $events }
+            [void]$coverage.Add([pscustomobject]@{
+                Id = $id; Architecture = $item; Status = $result.Status; Reason = $result.Reason
+                Seeded = $seeded; Evidence = $evidence; Gate = $gateValue
+            })
             if ($result.Status -eq 'Failed' -or ($result.Status -in @('PartiallyVerified', 'Unavailable') -and [string]::IsNullOrWhiteSpace($gate) -and [string]::IsNullOrWhiteSpace($defaultStatus))) {
                 [void]$unexpectedNonVerified.Add($result)
             }

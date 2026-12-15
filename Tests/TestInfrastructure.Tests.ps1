@@ -120,6 +120,24 @@ Describe 'WinPriv release test tooling' -Tag 'Safe' {
             $report.HasFailures | Should -BeFalse
             @($report.UnmanifestedResults) | Should -HaveCount 0
 
+            # A later success must not erase an earlier failure or an unavailable scenario.
+            foreach ($status in 'Failed', 'Unavailable', 'PartiallyVerified') {
+                $first = [ordered]@{
+                    Id = $evidence.Id; Architecture = 'x64'; Status = $status; Reason = 'First case'
+                    Evidence = 'first'; TimestampUtc = $evidence.TimestampUtc
+                }
+                $evidence.TimestampUtc = [DateTime]::UtcNow.ToString('o')
+                [IO.File]::WriteAllLines($events, [string[]]@(
+                    ($first | ConvertTo-Json -Compress), ($evidence | ConvertTo-Json -Compress)
+                ))
+                $report = Complete-WinPrivCapabilityReport -ManifestPath $manifest -OutputPath $reportPath `
+                    -Architecture x64 -Profile Safe
+                $report.HasFailures | Should -BeTrue
+                $report.ResultCount | Should -Be 2
+                $report.Coverage[0].Status | Should -Be $status
+                $report.Coverage[0].Evidence.Status | Should -Be @($status, 'Verified')
+            }
+
             $evidence.Id = 'coverage.unmanifested'
             [IO.File]::AppendAllLines($events, [string[]]@($evidence | ConvertTo-Json -Compress))
             $report = Complete-WinPrivCapabilityReport -ManifestPath $manifest -OutputPath $reportPath `
