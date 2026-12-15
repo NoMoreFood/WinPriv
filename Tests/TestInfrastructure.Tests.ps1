@@ -402,6 +402,7 @@ Describe 'WinPriv probe output (<Architecture>)' -Tag 'Safe' -ForEach (Get-WinPr
             $result.Succeeded | Should -BeFalse
             $result.ProbeResult | Should -BeNullOrEmpty
             $result.ProbeParseError | Should -Match 'does not match operation'
+            { Assert-WinPrivInvocationSucceeded $result } | Should -Throw '*does not match operation*'
         }
         finally { $env:WINPRIV_TEST_PROBE_PATH = $savedProbe }
     }

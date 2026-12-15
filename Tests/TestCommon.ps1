@@ -52,14 +52,14 @@ function Skip-WinPrivCapability {
 
 function Assert-WinPrivInvocationSucceeded {
     [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)] $Invocation,
-        [int] $ExpectedExitCode = 0
-    )
+    param([Parameter(Mandatory)] $Invocation)
 
     $Invocation.TimedOut | Should -BeFalse
     $Invocation.StartError | Should -BeNullOrEmpty
-    $Invocation.ExitCode | Should -Be $ExpectedExitCode
+    $Invocation.ExitCode | Should -Be 0
+    if ($Invocation.PSObject.Properties['ProbeParseError']) {
+        $Invocation.ProbeParseError | Should -BeNullOrEmpty
+    }
 }
 
 function Assert-WinPrivInvocationFailedCleanly {
