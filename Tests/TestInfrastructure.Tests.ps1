@@ -447,6 +447,14 @@ Describe 'WinPriv cleanup journal reconciliation' -Tag 'Safe', 'Admin' {
     BeforeEach {
         $script:savedCleanupEventsPath = $env:WINPRIV_TEST_CLEANUP_EVENTS_PATH
         $env:WINPRIV_TEST_CLEANUP_EVENTS_PATH = $null
+
+        $root = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $sandbox = [pscustomobject]@{
+            MarkerId = [Guid]::NewGuid().ToString('D')
+            Root = $root
+            Journal = Join-Path $root 'cleanup-journal.jsonl'
+        }
     }
 
     AfterEach {
@@ -455,13 +463,6 @@ Describe 'WinPriv cleanup journal reconciliation' -Tag 'Safe', 'Admin' {
 
     It 'treats an already absent completed local user as clean' {
         $name = 'WPTU' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
-        $root = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $root | Out-Null
-        $sandbox = [pscustomobject]@{
-            MarkerId = [Guid]::NewGuid().ToString('D')
-            Root = $root
-            Journal = Join-Path $root 'cleanup-journal.jsonl'
-        }
         Add-WinPrivCleanupJournalEntry -Sandbox $sandbox -Kind LocalPrincipal -Identifier $name `
             -OriginalState @{ Existed = $false } -Metadata @{
                 MachineName = [Environment]::MachineName; Sid = 'S-1-5-21-1-2-3-424242'
@@ -475,13 +476,6 @@ Describe 'WinPriv cleanup journal reconciliation' -Tag 'Safe', 'Admin' {
 
     It 'treats an absent pre-creation intent as clean without requiring a SID' {
         $name = 'WPTG' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
-        $root = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $root | Out-Null
-        $sandbox = [pscustomobject]@{
-            MarkerId = [Guid]::NewGuid().ToString('D')
-            Root = $root
-            Journal = Join-Path $root 'cleanup-journal.jsonl'
-        }
         Add-WinPrivCleanupJournalEntry -Sandbox $sandbox -Kind LocalPrincipalIntent -Identifier $name `
             -OriginalState @{ Existed = $false } -Metadata @{
                 MachineName = [Environment]::MachineName; Type = 'group'
@@ -495,13 +489,6 @@ Describe 'WinPriv cleanup journal reconciliation' -Tag 'Safe', 'Admin' {
 
     It 'refuses cleanup without explicit evidence that fixtures were absent before the test' {
         $name = 'WPTG' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
-        $root = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $root | Out-Null
-        $sandbox = [pscustomobject]@{
-            MarkerId = [Guid]::NewGuid().ToString('D')
-            Root = $root
-            Journal = Join-Path $root 'cleanup-journal.jsonl'
-        }
         Add-WinPrivCleanupJournalEntry -Sandbox $sandbox -Kind LocalPrincipalIntent -Identifier $name `
             -OriginalState @{} -Metadata @{
                 MachineName = [Environment]::MachineName; Type = 'group'

@@ -594,7 +594,7 @@ function Remove-WinPrivUserProfileBySid {
 }
 
 function Repair-WinPrivSandboxJournal {
-    param([Parameter(Mandatory = $true)]$Sandbox, [switch]$AllowRecovery, [switch]$NoThrow)
+    param([Parameter(Mandatory = $true)]$Sandbox, [switch]$NoThrow)
 
     $entries = @(Read-WinPrivJsonLines -Path ([string]$Sandbox.Journal))
     if ($entries.Count -eq 0) { return }
@@ -787,10 +787,10 @@ function Repair-WinPrivSandboxJournal {
         Deltas = $deltas.ToArray(); Errors = $errors.ToArray(); TimestampUtc = [DateTime]::UtcNow.ToString('o')
     }
     Write-WinPrivCleanupResult -Result $result
-    if (-not ($AllowRecovery -or $NoThrow) -and $errors.Count -gt 0) {
+    if (-not $NoThrow -and $errors.Count -gt 0) {
         throw "Sandbox journal reconciliation failed for '$root': $(($errors | ForEach-Object { "$($_.Kind) $($_.Identifier): $($_.Reason)" }) -join '; ')"
     }
-    if (-not ($AllowRecovery -or $NoThrow) -and $deltas.Count -gt 0) {
+    if (-not $NoThrow -and $deltas.Count -gt 0) {
         throw "Sandbox cleanup recovered $($deltas.Count) unexpected machine-state delta(s); the test is not clean."
     }
     return $result
@@ -1117,7 +1117,7 @@ function Invoke-WinPrivStaleRunReconciliation {
                     $sandboxMarker = Assert-WinPrivSandboxMarker -Root $sandboxRoot -Parent $sandboxesRoot `
                         -MatchDirectoryName
                     $sandbox = [pscustomobject]@{ MarkerId = [string]$sandboxMarker.MarkerId; Root = $sandboxRoot; Journal = Join-Path $sandboxRoot 'cleanup-journal.jsonl' }
-                    $repair = Repair-WinPrivSandboxJournal -Sandbox $sandbox -AllowRecovery
+                    $repair = Repair-WinPrivSandboxJournal -Sandbox $sandbox -NoThrow
                     if ($null -ne $repair) {
                         foreach ($delta in @($repair.Deltas)) {
                             [void]$actions.Add([pscustomobject]@{ Kind = [string]$delta.Kind; Identifier = [string]$delta.Identifier; Status = [string]$delta.Action })
