@@ -354,13 +354,38 @@ Describe 'WinPriv standalone sandbox placement' -Tag 'Safe', 'Admin' {
     }
 }
 
-Describe 'WinPriv long-path probe output (<Architecture>)' -Tag 'Safe' -ForEach (Get-WinPrivArchitectureCases) {
+Describe 'WinPriv probe output (<Architecture>)' -Tag 'Safe' -ForEach (Get-WinPrivArchitectureCases) {
     BeforeEach {
         $sandbox = New-WinPrivSandbox -Architecture $Architecture
     }
 
     AfterEach {
         Remove-WinPrivSandbox -Sandbox $sandbox
+    }
+
+    It 'refuses to reuse stale results when a launcher exits without running the probe' {
+        $outputPath = Join-Path $sandbox.Artifacts 'existing.json'
+        $previous = '{"operation":"state","success":true}'
+        [IO.File]::WriteAllText($outputPath, $previous)
+        {
+            Invoke-WinPrivProbe -Architecture $Architecture -Operation state -Sandbox $sandbox `
+                -OutputPath $outputPath -WinPrivArguments @('/Help')
+        } | Should -Throw '*Probe output already exists*'
+        [IO.File]::ReadAllText($outputPath) | Should -Be $previous
+    }
+
+    It 'rejects output from the wrong operation even after a successful exit' {
+        $savedProbe = $env:WINPRIV_TEST_PROBE_PATH
+        try {
+            $env:WINPRIV_TEST_PROBE_PATH = Join-Path $sandbox.Working 'other.ps1'
+            [IO.File]::WriteAllText($env:WINPRIV_TEST_PROBE_PATH, '''{"operation":"sleep","success":true}''')
+            $result = Invoke-WinPrivProbe -Architecture $Architecture -Operation state -Sandbox $sandbox
+            $result.ExitCode | Should -Be 0
+            $result.Succeeded | Should -BeFalse
+            $result.ProbeResult | Should -BeNullOrEmpty
+            $result.ProbeParseError | Should -Match 'does not match operation'
+        }
+        finally { $env:WINPRIV_TEST_PROBE_PATH = $savedProbe }
     }
 
     It 'persists and reads <Operation> results beyond the legacy MAX_PATH limit' -TestCases @(

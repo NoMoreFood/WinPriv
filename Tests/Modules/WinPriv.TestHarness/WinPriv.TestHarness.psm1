@@ -1000,6 +1000,7 @@ function Invoke-WinPrivProbe {
     $probeOutputPath = if ([string]::IsNullOrWhiteSpace($OutputPath)) {
         Join-Path $Sandbox.Artifacts ("probe-{0}-{1}.json" -f $Operation, [Guid]::NewGuid().ToString('N'))
     } else { [IO.Path]::GetFullPath($OutputPath) }
+    if (Test-Path -LiteralPath $probeOutputPath) { throw "Probe output already exists: '$probeOutputPath'." }
     $argumentsJson = $Arguments | ConvertTo-Json -Depth 30 -Compress
     $argumentsBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($argumentsJson))
     $allArguments = @($WinPrivArguments) + @(
@@ -1022,6 +1023,10 @@ function Invoke-WinPrivProbe {
     if ($null -eq $probeResult) {
         $probeResult = ConvertFrom-WinPrivProbeOutput -Text $result.StdOut
         if ($null -eq $probeResult -and $null -eq $parseError) { $parseError = 'The probe produced no parseable JSON output.' }
+    }
+    if ($null -ne $probeResult -and (Get-WinPrivObjectValue $probeResult 'operation') -ne $Operation) {
+        $parseError = "Probe output does not match operation '$Operation'."
+        $probeResult = $null
     }
     $result | Add-Member -NotePropertyMembers @{
         ProbeArchitecture = $ProbeArchitecture; Operation = $Operation; ProbeHost = $hostPath
