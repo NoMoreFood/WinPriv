@@ -201,29 +201,6 @@ function Invoke-CreateProcessProbe {
     return $nativeResult
 }
 
-function Invoke-RegistryWorker {
-    param([hashtable] $WorkerArguments, [string] $WorkerOutputPath)
-    $outputFile = [WinPrivProbe.Native]::ExtendedPath($WorkerOutputPath)
-    $hostPath = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-    $arguments = $WorkerArguments | ConvertTo-Json -Depth 16 -Compress
-    $commandLine = Format-ProbeCommandLine $hostPath 'registry-worker' $arguments $WorkerOutputPath
-
-    # Give a slow PowerShell host the full startup budget without restarting the query.
-    $process = [WinPrivProbe.Native]::RunCreateProcess(
-        'W', $hostPath, $commandLine, [Environment]::CurrentDirectory, $null, 20000)
-    try {
-        if (-not $process['success']) { throw $process['reason'] }
-        $worker = [IO.File]::ReadAllText($outputFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
-
-        # A missing key is a valid result. A missing worker response is a probe failure.
-        if ($worker.operation -ne 'registry-worker' -or $null -eq $worker.result) {
-            throw "Invalid worker response. $($worker.reason)"
-        }
-        return $worker.result
-    }
-    catch { throw "Registry worker '$($WorkerArguments.method)' failed. $($_.Exception.Message)" }
-}
-
 $requestedExitCode = 0
 $operationName = $Operation.ToLowerInvariant()
 $envelope = [ordered]@{ operation = $operationName; pid = $PID; supported = $false; success = $false; reason = $null; result = $null; error = $null }
@@ -277,10 +254,7 @@ try {
             $view = [string](Get-ArgumentValue 'view' 'default')
             $result = [ordered]@{ supported = $true; success = $true; root = $root; key = $key; valueName = $valueName; view = $view }
             foreach ($method in @('win32', 'ntPartial', 'ntPartialAlign64', 'ntFull', 'ntFullAlign64', 'ntEnumerate')) {
-                $workerOutput = $OutputPath + '.registry.' + $method + '.' + [Guid]::NewGuid().ToString('N') + '.json'
-                $result[$method] = Invoke-RegistryWorker @{
-                    root = $root; key = $key; valueName = $valueName; view = $view; method = $method
-                } $workerOutput
+                $result[$method] = [WinPrivProbe.Native]::ReadRegistryMethod($root, $key, $valueName, $view, $method)
             }
         }
         'registry-worker' {

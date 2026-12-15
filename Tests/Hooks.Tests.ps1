@@ -2,8 +2,6 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestCommon.ps1')
-    # Six sequential registry workers allow two 10-second attempts each, plus host startup.
-    $script:RegistryProbeTimeoutSeconds = 150
 }
 
 $architectureCases = Get-WinPrivArchitectureCases
@@ -89,7 +87,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
         $result = Invoke-WinPrivProbe -Architecture $Architecture `
             -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName.ToLowerInvariant(), 'REG_DWORD', '305419896') `
             -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName; view = 'default' } `
-            -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+            -Sandbox $sandbox
         Assert-WinPrivInvocationSucceeded $result
 
         $failures = New-Object 'Collections.Generic.List[string]'
@@ -163,7 +161,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
             $result = Invoke-WinPrivProbe -Architecture $Architecture `
                 -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName, 'REG_QWORD', $expected.ToString()) `
                 -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeTrue
@@ -187,7 +185,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
             $result = Invoke-WinPrivProbe -Architecture $Architecture `
                 -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName, 'REG_SZ', $expected) `
                 -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeTrue
@@ -212,7 +210,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
             $result = Invoke-WinPrivProbe -Architecture $Architecture `
                 -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName, 'REG_BINARY', '00A17FFF') `
                 -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeTrue
@@ -237,7 +235,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
                 $result = Invoke-WinPrivProbe -Architecture $Architecture `
                     -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName, 'REG_DWORD', '99') `
                     -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName; view = $view } `
-                    -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                    -Sandbox $sandbox
                 Assert-WinPrivInvocationSucceeded $result
                 foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                     $query.Value.success | Should -BeTrue
@@ -257,7 +255,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
             $result = Invoke-WinPrivProbe -Architecture $Architecture `
                 -WinPrivArguments @('/RegOverride', "HKCU\$subKey", $valueName, 'REG_NOT_REAL', 'not-data') `
                 -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeTrue
@@ -298,7 +296,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
                     '/RegOverride', 'HKCU\Software\WinPrivTests\DoesNotExist', 'Bad', 'REG_DWORD', '2',
                     '/RegOverride', "HKCU\$subKey", $valueName, 'REG_DWORD', '42'
                 ) -Operation registry -Arguments @{ root = 'HKCU'; key = $subKey; valueName = $valueName } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeTrue
@@ -318,7 +316,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
             $result = Invoke-WinPrivProbe -Architecture $Architecture `
                 -WinPrivArguments @('/RegBlock', "HKCU\$subKey") -Operation registry `
                 -Arguments @{ root = 'HKCU'; key = $child; valueName = 'Blocked' } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             $result.TimedOut | Should -BeFalse
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 $query.Value.success | Should -BeFalse
@@ -373,7 +371,7 @@ Describe 'WinPriv registry hooks (<Architecture>)' -Tag 'Safe' -ForEach $archite
                 $result = Invoke-WinPrivProbe -Architecture $Architecture `
                     -WinPrivArguments @('/RegBlock', "HKCU\$subKey") -Operation registry `
                     -Arguments @{ root = 'HKCU'; key = $sibling; valueName = 'Value' } `
-                    -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                    -Sandbox $sandbox
                 Assert-WinPrivInvocationSucceeded $result
                 foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                     $query.Value.success | Should -BeTrue
@@ -398,7 +396,7 @@ Describe 'WinPriv registry convenience switches (<Architecture>)' -Tag 'Safe' -F
         Invoke-WinPrivCapability -Id 'registry.fips-on' -Architecture $Architecture -Body {
             $result = Invoke-WinPrivProbe -Architecture $Architecture -WinPrivArguments @('/FipsOn') `
                 -Operation registry -Arguments @{ root = 'HKLM'; key = 'SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy'; valueName = 'Enabled' } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 [BitConverter]::ToUInt32([Convert]::FromBase64String($query.Value.dataBase64), 0) | Should -Be 1
@@ -411,7 +409,7 @@ Describe 'WinPriv registry convenience switches (<Architecture>)' -Tag 'Safe' -F
         Invoke-WinPrivCapability -Id 'registry.fips-off' -Architecture $Architecture -Body {
             $result = Invoke-WinPrivProbe -Architecture $Architecture -WinPrivArguments @('/FipsOff') `
                 -Operation registry -Arguments @{ root = 'HKLM'; key = 'SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy'; valueName = 'Enabled' } `
-                -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                -Sandbox $sandbox
             Assert-WinPrivInvocationSucceeded $result
             foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                 [BitConverter]::ToUInt32([Convert]::FromBase64String($query.Value.dataBase64), 0) | Should -Be 0
@@ -431,7 +429,7 @@ Describe 'WinPriv registry convenience switches (<Architecture>)' -Tag 'Safe' -F
             try {
                 $result = Invoke-WinPrivProbe -Architecture $Architecture -WinPrivArguments @('/PolicyBlock') `
                     -Operation registry -Arguments @{ root = 'HKCU'; key = $key; valueName = 'Enabled' } `
-                    -Sandbox $sandbox -TimeoutSeconds $script:RegistryProbeTimeoutSeconds
+                    -Sandbox $sandbox
                 $result.TimedOut | Should -BeFalse
                 foreach ($query in Get-WinPrivRegistryQueryResults $result) {
                     $query.Value.success | Should -BeFalse
