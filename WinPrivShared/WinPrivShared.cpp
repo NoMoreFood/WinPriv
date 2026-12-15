@@ -145,31 +145,27 @@ bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLO
 			if (iWhole > (iMaxTime - iDigit) / 10) return false;
 			iWhole = iWhole * 10 + iDigit;
 		}
-		LONGLONG iFraction = 0;
-		LONGLONG iScale = 1;
+		std::wstring_view sFraction;
 		if (iPosition < sDelta.size() && sDelta[iPosition] == L'.')
 		{
-			++iPosition;
-			const size_t iStart = iPosition;
+			const size_t iStart = ++iPosition;
 			while (iPosition < sDelta.size() && sDelta[iPosition] >= L'0' && sDelta[iPosition] <= L'9')
-			{
-				if (iScale == 10000000) return false;
-				iFraction = iFraction * 10 + sDelta[iPosition++] - L'0';
-				iScale *= 10;
-			}
+				++iPosition;
 			if (iStart == iPosition) return false;
+			sFraction = sDelta.substr(iStart, iPosition - iStart);
 		}
 		while (iPosition < sDelta.size() && iswspace(sDelta[iPosition])) ++iPosition;
 		std::wstring sUnit;
 		while (iPosition < sDelta.size() && iswalpha(sDelta[iPosition]))
 			sUnit += static_cast<wchar_t>(towlower(sDelta[iPosition++]));
-		if (sUnit.size() > 2 && sUnit.ends_with(L's')) sUnit.pop_back();
+		if (sUnit == L"yrs" || sUnit == L"mons" || sUnit == L"wks" || sUnit == L"hrs" ||
+			sUnit == L"mins" || sUnit == L"secs") sUnit.pop_back();
 
 		// Calendar components keep the time of day and clamp month-end and leap-day dates.
 		if (sUnit == L"y" || sUnit == L"yr" || sUnit == L"mo" || sUnit == L"mon")
 		{
 			const LONGLONG iMonthsPerUnit = sUnit == L"y" || sUnit == L"yr" ? 12 : 1;
-			if (iFraction != 0 || iWhole > 30827 * 12) return false;
+			if (sFraction.find_first_not_of(L'0') != sFraction.npos || iWhole > 30827 * 12) return false;
 			FILETIME tTime{ static_cast<DWORD>(iTime), static_cast<DWORD>(iTime >> 32) };
 			SYSTEMTIME tDate{};
 			if (!FileTimeToSystemTime(&tTime, &tDate)) return false;
@@ -186,12 +182,18 @@ bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLO
 			continue;
 		}
 
-		// Fixed-duration components reject overflow and fractions smaller than one clock tick.
+		// Accumulate from the least significant digit so each division must produce whole ticks.
 		const auto pUnit = std::ranges::find(vUnits, sUnit, &TimeUnit::first);
 		if (pUnit == std::end(vUnits)) return false;
 		const LONGLONG iUnit = pUnit->second;
-		if (iWhole > iMaxTime / iUnit || iFraction * (iUnit % iScale) % iScale != 0) return false;
-		const LONGLONG iFractionTicks = iFraction * (iUnit / iScale) + iFraction * (iUnit % iScale) / iScale;
+		if (iWhole > iMaxTime / iUnit) return false;
+		LONGLONG iFractionTicks = 0;
+		for (const wchar_t c : sFraction | std::views::reverse)
+		{
+			iFractionTicks += (c - L'0') * iUnit;
+			if (iFractionTicks % 10 != 0) return false;
+			iFractionTicks /= 10;
+		}
 		const LONGLONG iWholeTicks = iWhole * iUnit;
 		if (iFractionTicks > iMaxTime - iWholeTicks) return false;
 		const LONGLONG iTicks = iWholeTicks + iFractionTicks;

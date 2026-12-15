@@ -88,6 +88,10 @@ Describe 'WinPriv wall clock mocking (<Architecture>)' -Tag 'Safe' -ForEach $arc
                 @{ Delta = '250ms500us'; Ticks = 2505000L }
                 @{ Delta = '0.0000001s'; Ticks = 1L }
                 @{ Delta = '0.1us'; Ticks = 1L }
+                @{ Delta = '0.00000001h'; Ticks = 360L }
+                @{ Delta = '0.00000001d'; Ticks = 8640L }
+                @{ Delta = '1.00000000000000000000s'; Ticks = 10000000L }
+                @{ Delta = '1wks-1hrs2mins3secs'; Ticks = 6010770000000L }
                 @{ Delta = '+1yr'; Months = 12 }
                 @{ Delta = '-2MO'; Months = -2 }
                 @{ Delta = '+1y2mon-3d'; Years = 1; Months = 2; Days = -3 }
@@ -134,7 +138,8 @@ Describe 'WinPriv wall clock mocking (<Architecture>)' -Tag 'Safe' -ForEach $arc
         Invoke-WinPrivCapability -Id 'time.mock-errors' -Architecture $Architecture -Body {
             $marker = Join-Path $sandbox.Working 'invalid-delta.marker'
             $cases = @('', '+', '1', '1month', '1.5y', '0.01us', '1.00000001s', '1s junk', '1s+',
-                '1e3s', '+-1s', '9999999999999999999999d', '9223372036854775807s', '-10000y', '+40000y')
+                '1mss', '1uss', '0.00000001s', '1e3s', '+-1s', '9999999999999999999999d',
+                '9223372036854775807s', '-10000y', '+40000y')
             foreach ($delta in $cases) {
                 $result = Invoke-WinPrivProbe -Architecture $Architecture -WinPrivArguments @('/MockTime', $delta) `
                     -Operation marker -Arguments @{ path = $marker; content = 'unexpected' } -Sandbox $sandbox
