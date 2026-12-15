@@ -29,29 +29,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="..\WinPriv.Common.props" />
   <ItemGroup>
-    <ClCompile Include="WinPriv.cpp" />
-    <ClCompile Include="..\WinPrivLibrary\WinPrivDllLoader.cpp" />
-    <ClCompile Include="WinPrivMisc.cpp" />
-    <ClCompile Include="WinPrivLogon.cpp" />
-  </ItemGroup>
-  <ItemGroup>
     <ClInclude Include="WinPriv.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ResourceCompile Include="WinPrivResource.rc" />
-  </ItemGroup>
-  <ItemGroup>
-    <Image Include="WinPriv.ico" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\WinPrivLibrary\WinPrivLibrary.vcxproj">
-      <Project>{eedfce80-ea9c-4ac1-b97b-d72370fad96f}</Project>
-      <LinkLibraryDependencies>false</LinkLibraryDependencies>
-      <UseLibraryDependencyInputs>false</UseLibraryDependencyInputs>
-    </ProjectReference>
-    <ProjectReference Include="..\WinPrivShared\WinPrivShared.vcxproj">
-      <Project>{582d212a-66b9-4e99-a7d3-36b1c249d637}</Project>
-    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(MSBuildThisFileDirectory)..\WinPrivResources.targets" />
