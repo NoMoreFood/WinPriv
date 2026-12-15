@@ -177,12 +177,10 @@ public:
 	explicit ScopeExit(Cleanup cleanup) noexcept : m_Cleanup(std::move(cleanup)) {}
 	ScopeExit(const ScopeExit&) = delete;
 	ScopeExit& operator=(const ScopeExit&) = delete;
-	~ScopeExit() { if (m_Active) m_Cleanup(); }
-	void Dismiss() noexcept { m_Active = false; }
+	~ScopeExit() { m_Cleanup(); }
 
 private:
 	Cleanup m_Cleanup;
-	bool m_Active = true;
 };
 
 using TokenUserBuffer = std::array<BYTE, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE>;
