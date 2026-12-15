@@ -362,11 +362,12 @@ function Get-WinPrivTestArchitectures {
     if ($Requested.Count -gt 1 -and ($Requested -contains 'Auto')) {
         throw "Architecture 'Auto' cannot be combined with an explicit architecture."
     }
-    $requestedArchitectures = if ($Requested -contains 'Auto') { @('x86', 'x64', 'ARM64') } else { @($Requested | Select-Object -Unique) }
+    $requestedArchitectures = if ($Requested -contains 'Auto') { 'x86', 'x64', 'ARM64' } else { $Requested }
     $osArchitecture = Get-WinPrivOsArchitecture
     $details = [Collections.Generic.List[object]]::new()
 
     foreach ($item in $requestedArchitectures) {
+        if ($details.Count -and $item -in $details.Architecture) { continue }
         $osCompatible = switch ($item) {
             'x86' { $true }; 'x64' { $osArchitecture -in @('x64', 'ARM64') }; 'ARM64' { $osArchitecture -eq 'ARM64' }
         }
@@ -433,7 +434,8 @@ function New-WinPrivSandbox {
         $requiredLaunchers = @('WinPriv.exe', 'WinPrivCmd.exe')
         $libraries = @('WinPrivLibrary.dll', 'WinPriv-x86.dll', 'WinPriv-x64.dll', 'WinPriv-ARM64.dll')
         $files = $requiredLaunchers + $libraries + $fixtures
-        foreach ($item in ($Architecture | Select-Object -Unique)) {
+        foreach ($item in $Architecture) {
+            if ($launchers.Contains($item)) { continue }
             $sourceDirectory = Get-WinPrivArchitectureDirectory -BinaryRoot $binaryRoot -Architecture $item
             if ($null -eq $sourceDirectory) { throw "No $item binary directory exists under '$binaryRoot'." }
             foreach ($required in $requiredLaunchers) {

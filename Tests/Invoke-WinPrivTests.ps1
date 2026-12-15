@@ -507,7 +507,8 @@ try {
     }
 
     $architectureDetails = @(Get-WinPrivTestArchitectures -Requested $Architecture -BinaryRoot $effectiveBinaryRoot -Detailed)
-    $selectedArchitectures = @($architectureDetails | Where-Object Compatible | ForEach-Object Architecture)
+    $compatible = @($architectureDetails | Where-Object Compatible)
+    $selectedArchitectures = @($compatible | ForEach-Object Architecture)
     Write-WinPrivTestJson -Path $architectureGatePath -Value ([ordered]@{
         SchemaVersion  = 1
         Requested      = @($Architecture)
@@ -524,6 +525,8 @@ try {
         throw 'No requested architecture has a compatible PowerShell host and complete WinPriv binaries.'
     }
 
+    # Resolve the bundle after selection so an architecture directory limits which launchers run.
+    $effectiveBinaryRoot = Split-Path -Parent $compatible[0].BinaryDirectory
     foreach ($item in @('x86', 'x64', 'ARM64')) {
         $groups = @(@{ Directory = (Join-Path $effectiveBinaryRoot $item); Files = $script:ProductFiles })
         if (-not [string]::IsNullOrWhiteSpace($nativeFixtureRoot)) {
