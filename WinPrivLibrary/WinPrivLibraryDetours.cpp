@@ -776,12 +776,12 @@ static void RecordCryptoData(LPCWSTR sFunction, PUCHAR pData, DWORD iDataLen) no
 		{
 			if (IsTextUnicode(pData, iDataLen, nullptr))
 			{
-				PrintMessage(L"Function: %s\nGuessed Encoding: %s\nLength In Bytes: %d\nData:%.*s\n",
+				PrintMessage(L"Function: %s\nGuessed Encoding: %s\nLength In Bytes: %lu\nData:%.*s\n",
 					sFunction, L"Unicode", iDataLen, (int)(iDataLen / sizeof(WCHAR)), (LPWSTR)pData);
 			}
 			else
 			{
-				PrintMessage(L"Function: %s\nGuessed Encoding: %s\nLength In Bytes: %d\nData:%.*S\n",
+				PrintMessage(L"Function: %s\nGuessed Encoding: %s\nLength In Bytes: %lu\nData:%.*S\n",
 					sFunction, L"Multibyte", iDataLen, (int)iDataLen, pData);
 			}
 		}
