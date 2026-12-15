@@ -67,6 +67,30 @@ Describe 'WinPriv library payloads (<Architecture>)' -Tag 'Safe' -ForEach (Get-W
         Remove-WinPrivSandbox -Sandbox $sandbox
     }
 
+    It 'preserves existing and missing DLLs when a later destination is locked' {
+        $directory = $sandbox.Launchers.$Architecture.Root
+        $first = Join-Path $directory 'WinPriv-x86.dll'
+        $second = Join-Path $directory 'WinPriv-x64.dll'
+        $third = Join-Path $directory 'WinPriv-ARM64.dll'
+        [IO.File]::WriteAllText($first, 'previous version')
+        Remove-Item -LiteralPath $second
+        $original = @(Get-ChildItem -LiteralPath $directory | Select-Object -ExpandProperty Name)
+        $locked = [IO.File]::Open($third, 'Open', 'Read', 'Read')
+        try {
+            $failed = Invoke-WinPriv -Architecture $Architecture -Arguments @('/ExtractLibrary') -Sandbox $sandbox
+            Assert-WinPrivInvocationFailedCleanly $failed
+            [IO.File]::ReadAllText($first) | Should -Be 'previous version'
+            $second | Should -Not -Exist
+            @(Get-ChildItem -LiteralPath $directory | Select-Object -ExpandProperty Name) | Should -Be $original
+        }
+        finally { $locked.Dispose() }
+
+        $retry = Invoke-WinPriv -Architecture $Architecture -Arguments @('/ExtractLibrary') -Sandbox $sandbox
+        Assert-WinPrivInvocationSucceeded $retry
+        (Get-WinPrivPeArchitecture -Path $first) | Should -Be 'x86'
+        (Get-WinPrivPeArchitecture -Path $second) | Should -Be 'x64'
+    }
+
     It 'extracts all three architecture-correct injection libraries beside a copied launcher' {
         $launcherDirectory = Split-Path -Parent $sandbox.Launchers.$Architecture.WinPrivCmd
         Remove-Item -LiteralPath @('x86', 'x64', 'ARM64' | ForEach-Object {

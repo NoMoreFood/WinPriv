@@ -45,6 +45,65 @@ winpriv::loader::LibraryImage GetLibraryResource(const DWORD iResourceId)
 		winpriv::loader::LibraryImage{ LockResource(hLoaded), SizeofResource(nullptr, hResource) };
 }
 
+static bool ExtractLibraries(const std::filesystem::path& directory)
+{
+	// Reserve a staging directory beside the launcher so concurrent extractions cannot interleave.
+	const auto stage = directory / L"WinPriv.extract";
+	if (!CreateDirectoryW(stage.c_str(), nullptr)) return false;
+	struct Library
+	{
+		std::filesystem::path target, pending, backup;
+		bool created = false;
+	};
+	std::array<Library, vLibraryResources.size()> libraries;
+	bool committed = false;
+	ScopeExit cleanup([&]
+	{
+		// Keep any backup that could not be restored for manual recovery.
+		for (const auto& file : libraries)
+		{
+			if (file.pending.empty()) break;
+			DeleteFileW(file.pending.c_str());
+			if (committed) DeleteFileW(file.backup.c_str());
+			else if (file.created)
+			{
+				if (!DeleteFileW(file.target.c_str()))
+					PrintMessage(L"ERROR: Could not remove extracted library: %s\n", file.target.c_str());
+			}
+			else MoveFileExW(file.backup.c_str(), file.target.c_str(), MOVEFILE_REPLACE_EXISTING);
+		}
+		if (!RemoveDirectoryW(stage.c_str()))
+			PrintMessage(L"ERROR: Could not clean up extraction files in %s\n", stage.c_str());
+	});
+
+	// Finish writing every temporary file before changing the installed set.
+	for (size_t i = 0; i < libraries.size(); ++i)
+	{
+		auto& file = libraries[i];
+		file.target = directory / winpriv::loader::libraryNames[i];
+		file.pending = stage / file.target.filename();
+		file.backup = stage / (std::to_wstring(i) + L".bak");
+		std::vector<BYTE> bytes;
+		if (!winpriv::loader::DecompressLibrary(GetLibraryResource(vLibraryResources[i]), bytes)) return false;
+		SmartPointer<HANDLE> output(CloseHandle, CreateFileW(file.pending.c_str(), GENERIC_WRITE, 0,
+			nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+		DWORD written = 0;
+		if (output == INVALID_HANDLE_VALUE ||
+			!WriteFile(output, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) ||
+			written != bytes.size()) return false;
+	}
+
+	// Preserve existing files until the whole bundle has been published.
+	for (auto& file : libraries)
+	{
+		if (ReplaceFileW(file.target.c_str(), file.pending.c_str(), file.backup.c_str(), 0, nullptr, nullptr)) continue;
+		if (GetLastError() != ERROR_FILE_NOT_FOUND || !MoveFileW(file.pending.c_str(), file.target.c_str())) return false;
+		file.created = true;
+	}
+	committed = true;
+	return true;
+}
+
 int RunProgram(int iArgc, wchar_t* aArgv[])
 {
 	// Query local policy only when a privilege option needs it.
@@ -321,25 +380,9 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 		// write the embedded libraries beside this executable
 		else if (IsSwitch(L"/ExtractLibrary"))
 		{
-			for (size_t iIndex = 0; iIndex < vLibraryResources.size(); ++iIndex)
-			{
-				std::vector<BYTE> vBytes;
-				const std::wstring sPath = std::filesystem::path(sExecutable)
-					.replace_filename(winpriv::loader::libraryNames[iIndex]).wstring();
-				SmartPointer<HANDLE> hFile(CloseHandle,
-					winpriv::loader::DecompressLibrary(GetLibraryResource(vLibraryResources[iIndex]), vBytes) ?
-					CreateFile(sPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr) :
-					INVALID_HANDLE_VALUE);
-				DWORD iWritten = 0;
-				if (hFile == INVALID_HANDLE_VALUE ||
-					!WriteFile(hFile, vBytes.data(), static_cast<DWORD>(vBytes.size()), &iWritten, nullptr) ||
-					iWritten != vBytes.size())
-				{
-					PrintMessage(L"ERROR: Failed to extract libraries.\n");
-					return __LINE__;
-				}
-			}
-			return 0;
+			if (ExtractLibraries(std::filesystem::path(sExecutable).parent_path())) return 0;
+			PrintMessage(L"ERROR: Failed to extract libraries.\n");
+			return __LINE__;
 		}
 
 		// display the system's privilege names and descriptions
