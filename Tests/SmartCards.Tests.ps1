@@ -24,13 +24,13 @@ $architectureCases = Get-WinPrivArchitectureCases
 Describe 'WinPriv local hardware tokens (<Architecture>)' -Tag 'Safe' -ForEach $architectureCases {
     BeforeAll {
         $sandbox = New-WinPrivSandbox -Architecture $Architecture
+        $fixture = Join-Path $sandbox.Launchers.$Architecture.Root 'WinPrivHookDynamic.exe'
         $baseline = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox -Operation smart-cards
         Assert-WinPrivInvocationSucceeded $baseline
     }
     AfterAll { Remove-WinPrivSandbox -Sandbox $sandbox }
 
     It 'adapts signing to local and remote reconnects within the same process' {
-        $fixture = Join-Path $sandbox.Launchers.$Architecture.Root 'WinPrivHookDynamic.exe'
         if (-not (Test-Path -LiteralPath $fixture -PathType Leaf)) {
             Skip-WinPrivCapability -Id 'smartcard.session-routing' -Architecture $Architecture `
                 -Reason 'The native hook-loading fixture is absent from the supplied binary root.'
@@ -48,7 +48,6 @@ Describe 'WinPriv local hardware tokens (<Architecture>)' -Tag 'Safe' -ForEach $
     }
 
     It 'handles enrollment PINs, cancellation, and failures without displaying UI or retrying wrong PINs' {
-        $fixture = Join-Path $sandbox.Launchers.$Architecture.Root 'WinPrivHookDynamic.exe'
         if (-not (Test-Path -LiteralPath $fixture -PathType Leaf)) {
             Skip-WinPrivCapability -Id 'smartcard.enrollment' -Architecture $Architecture `
                 -Reason 'The native hook-loading fixture is absent from the supplied binary root.'
@@ -65,8 +64,7 @@ Describe 'WinPriv local hardware tokens (<Architecture>)' -Tag 'Safe' -ForEach $
     }
 
     It 'supplies plaintext and PowerShell PINs only when the smart-card provider needs one' {
-        $fixture = Resolve-WinPrivNativeFixture -Sandbox $sandbox -Architecture $Architecture
-        if (-not $fixture) {
+        if (-not (Test-Path -LiteralPath $fixture -PathType Leaf)) {
             Skip-WinPrivCapability -Id 'smartcard.crypto-pin' -Architecture $Architecture `
                 -Reason 'The native hook-loading fixture is absent from the supplied binary root.'
             return

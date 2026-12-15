@@ -71,19 +71,6 @@ function Assert-WinPrivInvocationFailedCleanly {
     $Invocation.ExitCode | Should -Not -Be 0
 }
 
-function Resolve-WinPrivNativeFixture {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)] $Sandbox,
-        [Parameter(Mandatory)] [string] $Architecture,
-        [string] $Name = 'WinPrivHookDynamic.exe'
-    )
-
-    $path = Join-Path $Sandbox.Launchers.$Architecture.Root $Name
-    if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
-    return $null
-}
-
 function Test-WinPrivInteractiveDesktop {
     if (-not [Environment]::UserInteractive) { return $false }
     if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { return $false }
