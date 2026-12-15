@@ -21,6 +21,7 @@
         'Invoke-WinPrivCurrentRunReconciliation'
         'Invoke-WinPrivStaleRunReconciliation'
         'New-WinPrivSandbox'
+        'Read-WinPrivJsonLines'
         'Repair-WinPrivSandboxJournal'
         'Remove-WinPrivSandbox'
         'Test-WinPrivElevated'

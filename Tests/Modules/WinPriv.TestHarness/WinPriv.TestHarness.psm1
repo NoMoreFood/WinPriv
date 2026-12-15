@@ -1296,5 +1296,6 @@ Export-ModuleMember -Function @(
     'Add-WinPrivCapabilityResult', 'Add-WinPrivCleanupJournalEntry', 'Clear-WinPrivCapabilityResults', 'Complete-WinPrivCapabilityReport',
     'Get-WinPrivPeArchitecture', 'Get-WinPrivTestArchitectures', 'Get-WinPrivTestHost', 'Invoke-WinPriv',
     'Invoke-WinPrivContainedProcess', 'Invoke-WinPrivProbe', 'Invoke-WinPrivCurrentRunReconciliation', 'Invoke-WinPrivStaleRunReconciliation',
-    'New-WinPrivSandbox', 'Repair-WinPrivSandboxJournal', 'Remove-WinPrivSandbox', 'Test-WinPrivElevated'
+    'New-WinPrivSandbox', 'Read-WinPrivJsonLines', 'Repair-WinPrivSandboxJournal',
+    'Remove-WinPrivSandbox', 'Test-WinPrivElevated'
 )

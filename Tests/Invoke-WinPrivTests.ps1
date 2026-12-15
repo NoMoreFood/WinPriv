@@ -339,12 +339,6 @@ function Build-WinPrivStage {
     return $binaryRoot
 }
 
-function Read-WinPrivJsonLines {
-    param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
-    return @(Get-Content -LiteralPath $Path | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
-}
-
 function Copy-WinPrivFailureArtifacts {
     param(
         [Parameter(Mandatory = $true)][string]$RunRoot,
@@ -631,16 +625,32 @@ finally {
     }
     if ($currentRunReconciliation.HasFailures -and $exitCode -eq 0) { $exitCode = 3 }
 
-    $processEvents = @(Read-WinPrivJsonLines -Path $processEventsPath)
-    $unexpectedProcessEvents = @($processEvents | Where-Object {
-        [bool]$_.TimedOut -or -not [string]::IsNullOrWhiteSpace([string]$_.StartError) -or -not [bool]$_.JobAssigned
-    })
+    # A truncated event log must fail the run without interrupting cleanup or losing the other log.
+    $cleanupEvents = @()
+    $unexpectedCleanupEvents = @()
+    foreach ($path in $processEventsPath, $cleanupEventsPath) {
+        try {
+            $events = @(Read-WinPrivJsonLines -Path $path)
+            if ($path -eq $processEventsPath) {
+                $processEvents = $events
+                $unexpectedProcessEvents = @($events | Where-Object {
+                    $_.TimedOut -or -not [string]::IsNullOrWhiteSpace($_.StartError) -or -not $_.JobAssigned
+                })
+            }
+            else {
+                $cleanupEvents = $events
+                $unexpectedCleanupEvents = @($events | Where-Object {
+                    $_.Status -in @('RecoveredUnexpectedDelta', 'RepairFailed', 'Residual')
+                })
+            }
+        }
+        catch {
+            $message = "Unable to read '$path': $($_.Exception.Message)"
+            $infrastructureError = (@($infrastructureError, $message) | Where-Object { $_ }) -join "`n"
+            $exitCode = 2
+        }
+    }
     if ($unexpectedProcessEvents.Count -gt 0 -and $exitCode -eq 0) { $exitCode = 1 }
-
-    $cleanupEvents = @(Read-WinPrivJsonLines -Path $cleanupEventsPath)
-    $unexpectedCleanupEvents = @($cleanupEvents | Where-Object {
-        $_.Status -in @('RecoveredUnexpectedDelta', 'RepairFailed', 'Residual')
-    })
     $residualPaths = [Collections.Generic.List[string]]::new()
     $ephemeralRemovalError = $null
     $artifactPreservationError = $null
