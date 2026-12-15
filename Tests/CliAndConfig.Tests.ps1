@@ -26,6 +26,20 @@ Describe 'WinPriv command-line contract (<Architecture>)' -Tag 'Safe' -ForEach $
         Remove-WinPrivSandbox -Sandbox $sandbox
     }
 
+    It 'rejects hive-only registry rules before launching the target' {
+        $marker = Join-Path $sandbox.Working 'root-rule.marker'
+        foreach ($case in @(
+            @{ Arguments = @('/RegOverride', 'HKCU', 'Test', 'REG_SZ', 'value') }
+            @{ Arguments = @('/RegBlock', 'HKEY_CURRENT_USER\') }
+        )) {
+            $result = Invoke-WinPrivProbe -Architecture $Architecture -Sandbox $sandbox `
+                -WinPrivArguments $case.Arguments -Operation marker -Arguments @{ path = $marker; content = 'ran' }
+            Assert-WinPrivInvocationFailedCleanly $result
+            $result.StdOut | Should -Match 'requires a registry subkey'
+            $marker | Should -Not -Exist
+        }
+    }
+
     It 'shows complete help for /Help, /?, no target, and a detached console launcher' {
         Invoke-WinPrivCapability -Id 'cli.help' -Architecture $Architecture -Body {
             $helpCases = @(

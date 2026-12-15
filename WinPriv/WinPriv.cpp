@@ -437,20 +437,21 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 			iArg += 2;
 		}
 
-		// override a registry value: <key name> <value name> <value type> <value data>
-		else if (IsSwitch(L"/RegOverride"))
+		// Require a subkey because predefined hive handles have no queryable key name.
+		else if (IsSwitch(L"/RegOverride") || IsSwitch(L"/RegBlock"))
 		{
-			if (!HasArgs(4)) return __LINE__;
-			sRegistryOverride += JoinArgs(iArg + 1, iArg + 4) + L" ";
-			iArg += 4;
-		}
-
-		// report every value under a registry key and its subkeys as not found
-		else if (IsSwitch(L"/RegBlock"))
-		{
-			if (!HasArgs(1)) return __LINE__;
-			++iArg;
-			sRegistryOverride += JoinArgs(iArg, iArg) + L" N/A REG_BLOCK N/A ";
+			const bool bBlock = IsSwitch(L"/RegBlock");
+			const int iCount = bBlock ? 1 : 4;
+			if (!HasArgs(iCount)) return __LINE__;
+			const std::wstring_view sKey(aArgv[iArg + 1]);
+			const auto iSeparator = sKey.find(L'\\');
+			if (iSeparator == 0 || sKey.find_first_not_of(L'\\', iSeparator) == sKey.npos)
+			{
+				PrintMessage(L"ERROR: %s requires a registry subkey.\n", sArg.c_str());
+				return __LINE__;
+			}
+			sRegistryOverride += JoinArgs(iArg + 1, iArg + iCount) + (bBlock ? L" N/A REG_BLOCK N/A " : L" ");
+			iArg += iCount;
 		}
 
 		// request the target's initial window state
