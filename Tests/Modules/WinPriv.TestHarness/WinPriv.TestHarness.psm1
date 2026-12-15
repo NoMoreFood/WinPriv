@@ -1227,6 +1227,11 @@ function Complete-WinPrivCapabilityReport {
         } else { $script:CapabilityResults.ToArray() }
     )
     $priority = @{ Failed = 0; Unavailable = 1; PartiallyVerified = 2; Verified = 3 }
+    foreach ($entry in $results) {
+        if ($entry.Status -notin $priority.Keys) {
+            throw "Unknown capability status '$($entry.Status)' for '$($entry.Id)'."
+        }
+    }
 
     $coverage = [Collections.Generic.List[object]]::new()
     $missing = [Collections.Generic.List[object]]::new()
@@ -1235,6 +1240,9 @@ function Complete-WinPrivCapabilityReport {
     foreach ($capability in $capabilities) {
         $id = [string](Get-WinPrivObjectValue $capability 'Id')
         $defaultStatus = [string](Get-WinPrivObjectValue $capability 'DefaultStatus')
+        if ($defaultStatus -and $defaultStatus -notin $priority.Keys) {
+            throw "Unknown default status '$defaultStatus' for '$id'."
+        }
         $gate = [string](Get-WinPrivObjectValue $capability 'Gate')
         $gateValue = if ([string]::IsNullOrWhiteSpace($gate)) { $null } else { $gate }
         $explicitArchitecture = Get-WinPrivObjectValue $capability 'Architecture'

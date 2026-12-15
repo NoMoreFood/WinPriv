@@ -145,6 +145,14 @@ Describe 'WinPriv release test tooling' -Tag 'Safe' {
             $report.HasFailures | Should -BeTrue
             @($report.UnmanifestedResults) | Should -HaveCount 1
 
+            $evidence.Id = 'coverage.present'
+            $evidence.Status = 'Unknown'
+            [IO.File]::AppendAllLines($events, [string[]]@($evidence | ConvertTo-Json -Compress))
+            {
+                Complete-WinPrivCapabilityReport -ManifestPath $manifest -OutputPath $reportPath `
+                    -Architecture x64 -Profile Safe
+            } | Should -Throw '*Unknown capability status*'
+
             [IO.File]::WriteAllText($manifest, '{"Capabilities":[]}')
             {
                 Complete-WinPrivCapabilityReport -ManifestPath $manifest -OutputPath $reportPath `
