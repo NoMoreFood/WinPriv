@@ -162,9 +162,10 @@ PVOID DetourFindPayload(REFGUID guid, DWORD& dataSize)
                     return const_cast<DETOUR_PAYLOAD_HEADER*>(header) + 1;
                 }
             }
-            __except(GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION
-                ? EXCEPTION_EXECUTE_HANDLER
-                : EXCEPTION_CONTINUE_SEARCH) {
+            // A region can disappear between the query and the read. No cleanup is needed for a missed read.
+#pragma warning(suppress: 6322)
+            __except(GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ?
+                     EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
             }
         }
 
