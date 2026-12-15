@@ -375,16 +375,16 @@ namespace WinPrivTests
             {
                 job = CreateJobObjectW(IntPtr.Zero, null);
                 if (job == IntPtr.Zero)
-                    return HandleJobFailure(process.hProcess, result, "CreateJobObject failed", throwOnError);
+                    return HandleJobFailure(result, "CreateJobObject failed", throwOnError);
 
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
                 limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
                 if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits,
                     (uint)Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))))
-                    return HandleJobFailure(process.hProcess, result, "SetInformationJobObject failed", throwOnError);
+                    return HandleJobFailure(result, "SetInformationJobObject failed", throwOnError);
 
                 if (!AssignProcessToJobObject(job, process.hProcess))
-                    return HandleJobFailure(process.hProcess, result,
+                    return HandleJobFailure(result,
                         "AssignProcessToJobObject failed before process resume", throwOnError);
                 assigned = true;
                 result.JobAssigned = true;
@@ -437,6 +437,7 @@ namespace WinPrivTests
             }
             finally
             {
+                // The job owns cleanup only after assignment succeeds.
                 if (process.hProcess != IntPtr.Zero && !assigned)
                 {
                     TerminateProcess(process.hProcess, 0xDEAD);
@@ -446,12 +447,10 @@ namespace WinPrivTests
             }
         }
 
-        private static ContainedProcessResult HandleJobFailure(IntPtr processHandle,
-            ContainedProcessResult result, string message, bool throwOnError)
+        private static ContainedProcessResult HandleJobFailure(ContainedProcessResult result,
+            string message, bool throwOnError)
         {
             int error = Marshal.GetLastWin32Error();
-            TerminateProcess(processHandle, 0xDEAD);
-            WaitForSingleObject(processHandle, 5000);
             if (throwOnError) throw new Win32Exception(error, message);
             result.Win32Error = error;
             result.Error = new Win32Exception(error).Message;
