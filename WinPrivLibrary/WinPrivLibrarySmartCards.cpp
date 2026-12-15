@@ -4,8 +4,8 @@
 //
 
 #include "WinPrivLibrary.h"
-#include <atomic>
 #include <intrin.h>
+#include <mutex>
 #include <ncrypt.h>
 #include <utility>
 #include <wincred.h>
@@ -22,7 +22,8 @@ static auto TrueNCryptSecretAgreement = &NCryptSecretAgreement;
 static auto TrueNCryptFinalizeKey = &NCryptFinalizeKey;
 static auto TrueNCryptSetProperty = &NCryptSetProperty;
 static SmartPointer<LPWSTR> pProtectedPin(free, nullptr);
-static std::atomic<SECURITY_STATUS> iRejectedPinStatus = ERROR_SUCCESS;
+static std::mutex oConfiguredPinLock;
+static SECURITY_STATUS iRejectedPinStatus = ERROR_SUCCESS;
 
 static bool LoadCryptoPin()
 {
@@ -135,8 +136,13 @@ static SECURITY_STATUS WithSmartCardPin(NCRYPT_KEY_HANDLE hKey, DWORD iFlags, co
 	SECURITY_STATUS iStatus = function(iFlags | NCRYPT_SILENT_FLAG);
 	if (iStatus != NTE_SILENT_CONTEXT) return iStatus;
 
-	// Make one authenticated attempt. Do not resubmit a rejected configured PIN on later requests.
-	if (const auto iRejected = iRejectedPinStatus.load(); iRejected != ERROR_SUCCESS) return iRejected;
+	// Serialize configured attempts through the provider's decision without locking interactive prompts.
+	std::unique_lock oLock(oConfiguredPinLock, std::defer_lock);
+	if (pProtectedPin != nullptr)
+	{
+		oLock.lock();
+		if (iRejectedPinStatus != ERROR_SUCCESS) return iRejectedPinStatus;
+	}
 	iStatus = SetSmartCardPin(hKey);
 	if (iStatus == ERROR_SUCCESS) iStatus = function(iFlags | NCRYPT_SILENT_FLAG);
 	if (pProtectedPin != nullptr && (iStatus == SCARD_W_WRONG_CHV || iStatus == SCARD_W_CHV_BLOCKED ||

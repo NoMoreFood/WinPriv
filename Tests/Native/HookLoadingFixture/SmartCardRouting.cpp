@@ -3,8 +3,11 @@
 #include <objbase.h>
 #include <wincred.h>
 #include <wtsapi32.h>
+#include <atomic>
+#include <barrier>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 #pragma comment(lib, "ole32.lib")
 
@@ -206,6 +209,16 @@ static SECURITY_STATUS WINAPI SecretAgreement(NCRYPT_KEY_HANDLE hKey, NCRYPT_KEY
     return OperationStatus(hKey, iFlags);
 }
 
+static std::atomic<unsigned> iPinAttempts = 0;
+
+static SECURITY_STATUS WINAPI RejectPin(NCRYPT_HANDLE, LPCWSTR, PBYTE, DWORD, DWORD)
+{
+    // Keep the simulated provider busy while the other request reaches the rejection check.
+    ++iPinAttempts;
+    Sleep(50);
+    return SCARD_W_WRONG_CHV;
+}
+
 int TestSmartCardEnrollment()
 {
     TrueNCryptFinalizeKey = FinalizeKey;
@@ -315,6 +328,28 @@ int TestSmartCardEnrollment()
             }
             ++iScenarios;
         }
+    }
+
+    // Two simultaneous requests must consume only one attempt when the configured PIN is wrong.
+    if (bConfigured)
+    {
+        TrueNCryptSetProperty = RejectPin;
+        std::barrier ready(2);
+        const auto request = [&]
+        {
+            return WithSmartCardPin(2, 0, [&](DWORD)
+            {
+                ready.arrive_and_wait();
+                return NTE_SILENT_CONTEXT;
+            });
+        };
+        SECURITY_STATUS first = ERROR_SUCCESS;
+        std::thread worker([&] { first = request(); });
+        const SECURITY_STATUS second = request();
+        worker.join();
+        TrueNCryptSetProperty = SetKeyProperty;
+        if (first != SCARD_W_WRONG_CHV || second != first || iPinAttempts != 1) return 1;
+        ++iScenarios;
     }
 
     // Unrelated properties, including malformed requests, must bypass PIN handling and preserve their flags.

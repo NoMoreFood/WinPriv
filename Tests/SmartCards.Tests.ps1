@@ -86,7 +86,7 @@ Describe 'WinPriv local hardware tokens (<Architecture>)' -Tag 'Safe' -ForEach $
                 Assert-WinPrivInvocationSucceeded $result
                 $result.StdOut | Should -Not -Match $pin
                 $payload = $result.StdOut | ConvertFrom-Json -ErrorAction Stop
-                $payload.enrollmentScenarios | Should -Be 57
+                $payload.enrollmentScenarios | Should -Be 58
             }
             return $payload
         }
