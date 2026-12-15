@@ -73,7 +73,7 @@ Debug binaries and PDBs are written beneath `Build\Debug\`. Both configurations 
 injection-library architectures before compiling launcher resources, including for direct `.vcxproj` builds.
 Install all three C++ toolchains even when building a launcher for only one architecture.
 
-The solution contains four product projects (listed below) and five native test fixture projects.
+The solution contains four product projects (listed below) and three native test fixture projects.
 
 | Project | Output | Description |
 |---|---|---|
