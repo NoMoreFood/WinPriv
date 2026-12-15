@@ -205,26 +205,23 @@ function Invoke-RegistryWorker {
     param([hashtable] $WorkerArguments, [string] $WorkerOutputPath)
     $outputFile = [WinPrivProbe.Native]::ExtendedPath($WorkerOutputPath)
     $hostPath = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-    $commandLine = Format-ProbeCommandLine $hostPath 'registry-worker' ($WorkerArguments | ConvertTo-Json -Depth 16 -Compress) $WorkerOutputPath
-    $attempts = New-Object Collections.ArrayList
-    $process = $null
-    for ($attempt = 1; $attempt -le 2; $attempt++) {
-        $process = [WinPrivProbe.Native]::RunCreateProcess('W', $hostPath, $commandLine, [Environment]::CurrentDirectory, $null, 10000)
-        [void]$attempts.Add($process)
-        if ([IO.File]::Exists($outputFile)) {
-            try { return [IO.File]::ReadAllText($outputFile, [Text.Encoding]::UTF8) | ConvertFrom-Json }
-            catch {
-                return [pscustomobject][ordered]@{
-                    supported = $true; success = $false; reason = 'Could not parse registry worker output: ' + $_.Exception.Message; process = $process
-                }
-            }
+    $arguments = $WorkerArguments | ConvertTo-Json -Depth 16 -Compress
+    $commandLine = Format-ProbeCommandLine $hostPath 'registry-worker' $arguments $WorkerOutputPath
+
+    # Give a slow PowerShell host the full startup budget without restarting the query.
+    $process = [WinPrivProbe.Native]::RunCreateProcess(
+        'W', $hostPath, $commandLine, [Environment]::CurrentDirectory, $null, 20000)
+    try {
+        if (-not $process['success']) { throw $process['reason'] }
+        $worker = [IO.File]::ReadAllText($outputFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
+
+        # A missing key is a valid result. A missing worker response is a probe failure.
+        if ($worker.operation -ne 'registry-worker' -or $null -eq $worker.result) {
+            throw "Invalid worker response. $($worker.reason)"
         }
+        return $worker.result
     }
-    return [pscustomobject][ordered]@{
-        supported = $true; success = $false
-        reason = if ($process.ContainsKey('reason')) { [string]$process['reason'] } else { 'Registry worker exited without a result file.' }
-        process = $process; processAttempts = [object[]]$attempts.ToArray()
-    }
+    catch { throw "Registry worker '$($WorkerArguments.method)' failed. $($_.Exception.Message)" }
 }
 
 $requestedExitCode = 0
@@ -281,8 +278,9 @@ try {
             $result = [ordered]@{ supported = $true; success = $true; root = $root; key = $key; valueName = $valueName; view = $view }
             foreach ($method in @('win32', 'ntPartial', 'ntPartialAlign64', 'ntFull', 'ntFullAlign64', 'ntEnumerate')) {
                 $workerOutput = $OutputPath + '.registry.' + $method + '.' + [Guid]::NewGuid().ToString('N') + '.json'
-                $worker = Invoke-RegistryWorker @{ root = $root; key = $key; valueName = $valueName; view = $view; method = $method } $workerOutput
-                $result[$method] = if ($worker.PSObject.Properties['result'] -and $null -ne $worker.result) { $worker.result } else { $worker }
+                $result[$method] = Invoke-RegistryWorker @{
+                    root = $root; key = $key; valueName = $valueName; view = $view; method = $method
+                } $workerOutput
             }
         }
         'registry-worker' {
