@@ -116,8 +116,13 @@ std::wstring NormalizeHostName(std::wstring_view name)
 	return normalized;
 }
 
-bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLONG& iOffset)
+bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG& iOffset)
 {
+	// Read the boot and current timestamps together so both can represent the requested shift.
+	struct { LONGLONG boot, current; } times{};
+	if (NtQuerySystemInformation(SystemTimeOfDayInformation, &times, sizeof(times), nullptr) < 0 ||
+		times.boot < 0 || times.current < 0) return false;
+
 	// Parse signed components exactly to the clock's 100-nanosecond resolution.
 	constexpr LONGLONG iMaxTime = (std::numeric_limits<LONGLONG>::max)();
 	using TimeUnit = std::pair<std::wstring_view, LONGLONG>;
@@ -126,11 +131,10 @@ bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLO
 		{ L"h", 36000000000 }, { L"hr", 36000000000 }, { L"m", 600000000 }, { L"min", 600000000 },
 		{ L"s", 10000000 }, { L"sec", 10000000 }, { L"ms", 10000 }, { L"us", 10 },
 	};
-	LONGLONG iTime = iCurrentTime;
+	LONGLONG iTime = times.current;
 	int iSign = 1;
 	size_t iPosition = 0;
 	bool bParsed = false;
-	if (iCurrentTime < 0) return false;
 	while (iPosition < sDelta.size())
 	{
 		while (iPosition < sDelta.size() && iswspace(sDelta[iPosition])) ++iPosition;
@@ -205,8 +209,8 @@ bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLO
 	FILETIME tTime{ static_cast<DWORD>(iTime), static_cast<DWORD>(iTime >> 32) };
 	SYSTEMTIME tDate{};
 	if (!bParsed || !FileTimeToSystemTime(&tTime, &tDate) || tDate.wYear > 30827) return false;
-	iOffset = iTime - iCurrentTime;
-	return true;
+	iOffset = iTime - times.current;
+	return iOffset >= -times.boot;
 }
 
 static const auto ConvertFileRulePath = LoadNtFunction<NTSTATUS(NTAPI*)(PCWSTR, PUNICODE_STRING, PWSTR*, PVOID)>(

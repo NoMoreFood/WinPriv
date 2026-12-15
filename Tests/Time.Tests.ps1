@@ -137,9 +137,11 @@ Describe 'WinPriv wall clock mocking (<Architecture>)' -Tag 'Safe' -ForEach $arc
     It 'rejects malformed, sub-tick, and out-of-range deltas before launching the target' {
         Invoke-WinPrivCapability -Id 'time.mock-errors' -Architecture $Architecture -Body {
             $marker = Join-Path $sandbox.Working 'invalid-delta.marker'
+            # A valid wall clock just after the Windows epoch would put the boot timestamp before it.
+            $beforeBoot = "-$([Math]::Floor([DateTime]::UtcNow.ToFileTimeUtc() / 10000000) - 2)s"
             $cases = @('', '+', '1', '1month', '1.5y', '0.01us', '1.00000001s', '1s junk', '1s+',
                 '1mss', '1uss', '0.00000001s', '1e3s', '+-1s', '9999999999999999999999d',
-                '9223372036854775807s', '-10000y', '+40000y')
+                '9223372036854775807s', '-10000y', '+40000y', $beforeBoot)
             foreach ($delta in $cases) {
                 $result = Invoke-WinPrivProbe -Architecture $Architecture -WinPrivArguments @('/MockTime', $delta) `
                     -Operation marker -Arguments @{ path = $marker; content = 'unexpected' } -Sandbox $sandbox

@@ -635,11 +635,8 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 		else if (IsSwitch(L"/MockTime"))
 		{
 			if (!HasArgs(1)) return __LINE__;
-			FILETIME tTime{};
-			GetSystemTimeAsFileTime(&tTime);
-			const LONGLONG iCurrentTime = static_cast<LONGLONG>(tTime.dwHighDateTime) << 32 | tTime.dwLowDateTime;
 			LONGLONG iOffset = 0;
-			if (!ParseMockTimeOffset(aArgv[++iArg], iCurrentTime, iOffset))
+			if (!ParseMockTimeOffset(aArgv[++iArg], iOffset))
 			{
 				PrintMessage(L"ERROR: Invalid /MockTime delta: %s. Use +/-number with y, mo, w, d, h, min, s, ms, us.\n",
 					aArgv[iArg]);

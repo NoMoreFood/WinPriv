@@ -24,7 +24,7 @@ BOOL ClearDenyRights(const std::wstring& sAccountName = L"");
 BOOL GrantAllRights(const std::wstring& sAccountName);
 std::wstring ArgvToCommandLine(unsigned int iStart, unsigned int iEnd, std::span<LPWSTR const> vArgs);
 void KillProcesses(const std::vector<std::wstring>& vProcessNames, DWORD iSessionId = MAXDWORD);
-bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG iCurrentTime, LONGLONG& iOffset);
+bool ParseMockTimeOffset(std::wstring_view sDelta, LONGLONG& iOffset);
 std::wstring ProtectCryptoPin(LPWSTR sValue);
 bool UnprotectCryptoPin(std::wstring_view sValue, std::span<WCHAR> vPin);
 std::wstring ResolveFileRulePath(std::wstring path);
