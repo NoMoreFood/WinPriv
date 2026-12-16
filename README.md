@@ -246,7 +246,11 @@ input to encryption and output from decryption. Captured nonempty buffers are wr
 in `<Directory>`. Specify `SHOW` to display text using the target process's console or message boxes instead.
 
 **`/UseConsoleToken`**  
-Use smart cards and hardware keys attached to the local computer through the Windows smart-card APIs, including from a Remote Desktop session, for the target process and its child processes. Key creation, signing, and certificate installation through Microsoft's Smart Card Key Storage Provider prompt for a PIN when needed in a remote session; enter it in the Windows dialog's password field. WinPriv does not save the PIN. Explicitly silent requests remain silent, and the token's normal PIN validation and permissions still apply.
+Allow the target process and its children to use locally attached smart cards and hardware keys through the Windows smart-card APIs, including from Remote Desktop. When Microsoft's Smart Card Key Storage Provider requires a PIN for key creation, signing or certificate installation in a remote session, enter it in the Windows dialog's password field. Silent requests do not open that dialog.
+
+**`/CryptoPin <PIN|SecureString>`**
+
+Supply a PIN for operations that require one in a local or remote session. WinPriv accepts plain text or a value produced by the current Windows user's `ConvertFrom-SecureString` without a custom key. Prefer the protected value and keep it out of logs. The token still validates the PIN and enforces its permissions.
 
 **`/SqlConnectShow`**  
 Display connection strings intercepted through ODBC `SQLDriverConnect` and ADO `Connection.Open`, after any
