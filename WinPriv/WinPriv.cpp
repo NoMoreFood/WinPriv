@@ -479,6 +479,13 @@ int RunProgram(int iArgc, wchar_t* aArgv[])
 			sRegistryOverride += IsSwitch(L"/FipsOn") ? L"1 " : L"0 ";
 		}
 
+		// control the CLR's full-trust strong-name bypass through the registry override capability
+		else if (IsSwitch(L"/StrongNameValidationOn") || IsSwitch(L"/StrongNameValidationOff"))
+		{
+			sRegistryOverride += L"HKLM\\SOFTWARE\\Microsoft\\.NETFramework AllowStrongNameBypass REG_DWORD ";
+			sRegistryOverride += IsSwitch(L"/StrongNameValidationOn") ? L"0 " : L"1 ";
+		}
+
 		// block access to the common group policy registry areas
 		else if (IsSwitch(L"/PolicyBlock"))
 		{

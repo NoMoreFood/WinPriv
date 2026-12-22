@@ -56,6 +56,8 @@ Registry, Filesystem & Environment Hooks
   /RegBlock <Key>            Report all values under Key and its subkeys as nonexistent.
   /PolicyBlock               Apply /RegBlock to HKCU/HKLM Policy keys.
   /FipsOn, /FipsOff          Override FipsAlgorithmPolicy\Enabled to 1 or 0 for hooked reads.
+  /StrongNameValidationOn, /StrongNameValidationOff
+                             Disable or enable the CLR full-trust strong-name bypass (last wins).
   /FileRedirect <Src> <Dst>  Redirect file/directory access from Src to Dst (longest, then last wins).
   /BypassFileSecurity        Request backup/restore privileges and add backup intent to file opens.
   /BreakRemoteLocks          Close matching SMB server handles and retry blocked opens.

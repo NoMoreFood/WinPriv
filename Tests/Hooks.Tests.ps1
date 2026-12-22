@@ -418,6 +418,38 @@ Describe 'WinPriv registry convenience switches (<Architecture>)' -Tag 'Safe' -F
         }
     }
 
+    It 'enables strong-name validation by disabling the full-trust bypass' {
+        Invoke-WinPrivCapability -Id 'registry.strong-name-on' -Architecture $Architecture -Body {
+            $result = Invoke-WinPrivProbe -Architecture $Architecture `
+                -WinPrivArguments @('/StrongNameValidationOff', '/StrongNameValidationOn') `
+                -Operation registry -Arguments @{
+                    root = 'HKLM'; key = 'SOFTWARE\Microsoft\.NETFramework'; valueName = 'AllowStrongNameBypass'
+                } -Sandbox $sandbox
+            Assert-WinPrivInvocationSucceeded $result
+            foreach ($query in Get-WinPrivRegistryQueryResults $result) {
+                $query.Value.success | Should -BeTrue
+                [BitConverter]::ToUInt32([Convert]::FromBase64String($query.Value.dataBase64), 0) | Should -Be 0
+            }
+            return $result.ProbeResult.result.win32
+        }
+    }
+
+    It 'disables strong-name validation by enabling the full-trust bypass' {
+        Invoke-WinPrivCapability -Id 'registry.strong-name-off' -Architecture $Architecture -Body {
+            $result = Invoke-WinPrivProbe -Architecture $Architecture `
+                -WinPrivArguments @('/StrongNameValidationOn', '/StrongNameValidationOff') `
+                -Operation registry -Arguments @{
+                    root = 'HKLM'; key = 'SOFTWARE\Microsoft\.NETFramework'; valueName = 'AllowStrongNameBypass'
+                } -Sandbox $sandbox
+            Assert-WinPrivInvocationSucceeded $result
+            foreach ($query in Get-WinPrivRegistryQueryResults $result) {
+                $query.Value.success | Should -BeTrue
+                [BitConverter]::ToUInt32([Convert]::FromBase64String($query.Value.dataBase64), 0) | Should -Be 1
+            }
+            return $result.ProbeResult.result.win32
+        }
+    }
+
     It 'blocks user policy registry reads' {
         Invoke-WinPrivCapability -Id 'registry.policy-block' -Architecture $Architecture -Body {
             $key = "Software\Policies\WinPrivTests\$([guid]::NewGuid().ToString('N'))"

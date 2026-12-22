@@ -11,7 +11,8 @@ BeforeAll {
         '/PolicyBlock', '/RecordCrypto', '/RegBlock', '/RegOverride', '/RevokeRight',
         '/RunAsConsoleUser', '/RunAsConsoleUserNoWait', '/RunAsUser', '/RunAsUserNoWait',
         '/ServerEdition', '/ShowMessage', '/SqlConnectSearchReplace', '/SqlConnectShow',
-        '/UseConsoleToken', '/UseShellExecute', '/WindowStyle', '/WithAllPrivs', '/WithPrivs'
+        '/StrongNameValidationOff', '/StrongNameValidationOn', '/UseConsoleToken', '/UseShellExecute',
+        '/WindowStyle', '/WithAllPrivs', '/WithPrivs'
     )
 }
 

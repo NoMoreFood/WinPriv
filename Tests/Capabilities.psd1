@@ -57,6 +57,8 @@
         @{ Id = 'registry.multiple-rules'; Surface = 'ordered repeated registry rules'; Profile = 'Safe'; Test = 'Hooks' }
         @{ Id = 'registry.fips-on'; Surface = '/FipsOn'; Profile = 'Safe'; Test = 'Hooks' }
         @{ Id = 'registry.fips-off'; Surface = '/FipsOff'; Profile = 'Safe'; Test = 'Hooks' }
+        @{ Id = 'registry.strong-name-on'; Surface = '/StrongNameValidationOn'; Profile = 'Safe'; Test = 'Hooks' }
+        @{ Id = 'registry.strong-name-off'; Surface = '/StrongNameValidationOff'; Profile = 'Safe'; Test = 'Hooks' }
         @{ Id = 'registry.policy-block'; Surface = '/PolicyBlock'; Profile = 'Safe'; Test = 'Hooks' }
 
         # Injected file and directory behavior.

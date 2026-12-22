@@ -16,7 +16,7 @@ Typical uses include testing security configurations on a per-process basis, wor
 - **Network spoofing** — substitute reported MAC addresses and host lookup results
 - **File system control** — redirect file and directory access; request backup/restore access when opening files
 - **OS and identity spoofing** — report server edition and fake administrator membership checks
-- **FIPS and policy control** — spoof FIPS enforcement state; suppress group policy registry reads
+- **FIPS and policy control** — spoof FIPS and strong-name enforcement state; suppress group policy registry reads
 - **Cryptography recording** — capture plaintext from selected Windows encryption and decryption APIs
 - **Hardware token access** — use smart cards and hardware keys attached to the local computer from Remote Desktop sessions
 - **SQL connection monitoring** — display or rewrite ODBC and ADO connection strings
@@ -160,6 +160,15 @@ for hooked registry reads. The machine's FIPS policy is unchanged.
 Apply `/RegBlock` to both `Software\Policies` and `Software\Microsoft\Windows\CurrentVersion\Policies` under
 `HKCU` and `HKLM`. This hides registry values at those locations from hooked queries; it does not disable all
 forms of Group Policy enforcement.
+
+**`/StrongNameValidationOn`** / **`/StrongNameValidationOff`**  
+Override the `AllowStrongNameBypass` DWORD under `HKLM\SOFTWARE\Microsoft\.NETFramework` to `0` (`On`) or `1`
+(`Off`) for hooked reads in the target process and its descendants. The target's registry view is used, including
+WOW64 redirection for 32-bit targets. The machine registry is unchanged, and the last matching override wins.
+`On` disables the .NET Framework full-trust strong-name bypass; `Off` permits that bypass for eligible assemblies.
+It does not exempt delay-signed assemblies, remove explicit verification exemptions, or override application
+configuration that disables the bypass. These switches do not bypass Authenticode or Windows code integrity,
+and do not affect modern .NET runtimes that do not use this .NET Framework registry setting.
 
 ---
 
